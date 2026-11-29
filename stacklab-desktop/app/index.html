@@ -1043,6 +1043,9 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   #modStart.tc-hold{ background-image:linear-gradient(90deg, rgba(176,122,63,.95) calc(var(--tcp, 0) * 100%), transparent calc(var(--tcp, 0) * 100%)) !important; }
   #modStart.tc{ background-color:#5a3a1c !important; border-color:#b07a3f !important; color:#f3dcc0 !important; box-shadow:0 0 18px rgba(176,112,50,.55) !important; }
   #modStart.tc small{ color:#e3b27a !important; }
+  #modStart.tc.lc{ background-color:#2b2a0c !important; border-color:#d8b24a !important; color:#fff3c4 !important; box-shadow:0 0 18px rgba(216,178,74,.55) !important; }
+  #modStart.tc.lc small{ color:#e6cf7a !important; }
+  .qpl-reveal.cb-lc{ --cb0:#070601; --cb2:#4a4210; --cb1:#e6c453; --cb3:#fff6d2; --cb4:#e3cf8a; --cbf:sepia(.75) saturate(1.5) hue-rotate(8deg) brightness(1.02); }   /* THE LONG CON：假鈔的金 */
   /* ── 官方 #pair（配對到對手的動畫）：tetrio.css 原樣照搬，只把字型換成本站載得到的同一套 ── */
   #pair{ position:fixed; inset:0; z-index:10000; overflow:hidden; user-select:none; }
   #pair.hidden{ display:none; }
@@ -2193,7 +2196,11 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   .qpl-reveal.ext.anim .qpr-card{ animation:qprThrowSun .8s cubic-bezier(.25,.7,.3,1) both, qprShadow .8s linear; }
   .qpl-reveal.ext .qpr-name{ color:#fff; text-shadow:0 0 6px var(--exc), 0 0 18px var(--exc), 0 0 32px var(--exc); }
   .qpl-reveal.ext .qpr-fl{ color:color-mix(in srgb, var(--exc) 55%, #fff); }
-  .tcard .extb{ position:absolute; z-index:5; right:6%; top:4%; font:900 13px/1 inherit; padding:2px 5px; border-radius:6px; color:#fff; background:var(--exc); box-shadow:0 0 8px var(--exc); pointer-events:none; text-shadow:0 1px 2px #000; }
+  /* THE TOWER 的擴建層數：不放數字標籤，改成 Gravity 菱形下面一串五個小菱形（由下往上蓋，蓋到第幾層亮到第幾個，顏色＝那一層的顏色），沒有圓角、沒有光暈 */
+  .tcard .extb{ position:absolute; z-index:5; left:74.5%; top:31%; width:8%; display:flex; flex-direction:column-reverse; gap:0; pointer-events:none; }
+  .tcard .extb i{ display:block; width:100%; aspect-ratio:1; margin-top:-12%; background:#15100c; clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%); position:relative; }
+  .tcard .extb i::before{ content:''; position:absolute; inset:16%; background:#e9d9c2; clip-path:inherit; }
+  .tcard .extb i.on::before{ background:var(--exc); }
   @keyframes qprThrowSun{
     0%{ transform:translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, 0px))) rotate(0deg) scale(var(--ss, 1)); }
     30%{ transform:translate(-50%,-72%) rotate(330deg) scale(1.75); }
@@ -7531,6 +7538,7 @@ function drawClimbHUD(wide){
   line('ATTACK', [String(TSn), `, ${(TSn / secs * 60).toFixed(prec2())}/M`], QC);
   line('PIECES', [String(TPc), `, ${(TPc / secs).toFixed(prec2())}/S`], QC);
   if (climb.kind === 'qp') line("KO'S", String(climb.kos || 0), QC);
+  if (climb.lc){ const L = climb.lc, hot = L.flash && performance.now() - L.flash < 1500; line(L.debt > .05 || hot ? 'DEBT' : 'CREDIT', [Math.abs(L.debt).toFixed(1), ' M'], hot ? '#ff6070' : L.debt > .05 ? '#ffd36a' : '#8fe0a8'); }
   }
   if (climb.kind === 'qp' && SR && !(climb.custom && !climb.custom.tower)){                // 實機 QP：名字小小的寫在盤面框底部正中間（高度表上面）；Duo 兩個盤面各寫各的
     const nfs = Math.max(7.5, Math.min(cell * .3, 12)), nf = `700 ${nfs}px ${CANVAS_FONT}`, ny = H * cell + nfs * 1.02;
@@ -11966,6 +11974,7 @@ function startClimb(kind = 'qp', opts = {}){
   };
   if (climb.opp && opts.keepScore) climb.opp.score = opts.keepScore.opp;
   if (kind === 'qp' && opts.classic) climb.tc = { level: 0, lines: 0, score: 0, push: 0, softLock: false };
+  if (kind === 'qp' && opts.longcon) climb.lc = { debt: 0, borrowed: 0, paid: 0, lost: 0, calls: 0, clean: 0 };   // THE LONG CON（本站自創，The Con Artist 的進階）
   if (kind === 'league' && opts.lv && opts.seed){ let a = opts.seed >>> 0 || 1; climb.rng = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }   // RIVALS TL：兩邊同種子＝同一串方塊
   if (isZen()){ const z = zenSave(); climb.zenLv = z.level || 1; climb.zenProg = z.progress || 0; climb.score = z.score || 0; }   // 官方 ZEN 從存檔的等級／進度／分數接著玩
   queue = []; bag = []; holdType = (climb.tut && climb.tut.R && climb.tut.R.hold) || null; holdUsed = false;   // PC 表練習：hold 先放 I
@@ -12279,7 +12288,8 @@ function recordMatch(won, vs, apm, pps, secs, oppTR, oppG){
 let TL_LAST = null;
 function recordRun(kind, extra){
   if (climb && climb.demo) return;
-  if (climb && climb.tc){ tcRecord(); return; }                       // A TRUE CLASSIC：成績另外記，不進一般 QP 的戰績／PB／成就                                   // DEMO（La bot 代打）不計戰績／成就／XP
+  if (climb && climb.tc){ tcRecord(); return; }
+  if (climb && climb.lc){ lcRecord(); return; }                       // THE LONG CON：一樣另外記                       // A TRUE CLASSIC：成績另外記，不進一般 QP 的戰績／PB／成就                                   // DEMO（La bot 代打）不計戰績／成就／XP
   if (climb && climb.opts && climb.opts.easy) return;                // EASY MOD：不計戰績／PB／成就／XP
   if (!climb) return;
   const p = loadProfile(), secs = climb.elapsed / 1000, lv0 = levelOf(p.xp);
@@ -14215,12 +14225,32 @@ function addAlt(d, passive){
   if (climb.hearts && d > 0 && (climb.downed || (climb.duo && !climb.duo.alive))) return;   // Bleeding Hearts：有人倒下時高度不會增加
   const cur = floorOf(climb.alt);
   if (passive && d > 0) d *= speedCap(climb.alt);
+  if (climb.lc && d > 0){ climb.lc.debt += d; climb.lc.borrowed += d; d *= 2; }                // THE LONG CON：每一公尺都多借一公尺，記在債上
   const lo = climb.rvOn ? Math.min(FLOORS[cur.n - 1].m, FLOORS[3].m) : FLOORS[cur.n - 1].m;   // REQUIEM F5：復活任務超時會掉，最低到 F4 的地板
   climb.alt = deathGate(Math.max(lo, climb.alt + d));   // DEATH F5：關卡沒過就卡在關卡高度   // 進了新樓層就掉不回前一層（Tyrant 往下掉最多停在這層的地板）
   const nf = floorOf(climb.alt).n;
   for (let n = cur.n + 1; n <= nf; n++){ if (n > (climb.maxF || 1)){ climb.maxF = n; enterFloor(FLOORS[n - 1]); } else floorAgain(FLOORS[n - 1], false); }   // 掉下去再爬回來：不重放進樓層的詛咒（永久行不會再加一次）
   if (nf < cur.n) floorAgain(FLOORS[nf - 1], true);
+  if (climb.lc && nf > cur.n) lcCollect();
 }
+// THE LONG CON（Ponzi）：爬升 ×2，多出來的那一半是借的。spin 消行還債（每行 10m，mini 5m）。
+// 進新樓層時結帳：還清＝沒事；沒還清＝MARGIN CALL，扣掉欠款的 1.5 倍（可以掉回前面的樓層），債歸零重來。
+const LC_PAY = 10, LC_PAY_MINI = 5, LC_RATE = 1.5, LC_CREDIT = 30;   // 可以多還：多的記成預付（最多 30m），不然每爬一步都會再欠一點，永遠結不清
+function lcCollect(){
+  const L = climb.lc; if (!L) return;
+  if (!(L.debt > .05)){ L.clean++; say('DEBT CLEARED'); return; }
+  const loss = L.debt * LC_RATE, f0 = floorOf(climb.alt).n; L.debt = 0; L.calls++; L.lost += loss;
+  climb.alt = Math.max(0, climb.alt - loss); climb.bonusRem = 0;
+  const f1 = floorOf(climb.alt).n; if (f1 < f0) floorAgain(FLOORS[f1 - 1], true);
+  L.flash = performance.now(); say(`MARGIN CALL · −${loss.toFixed(1)} M`);
+}
+function lcPay(res){
+  const L = climb.lc; if (!L || !res.spin || !res.cleared) return 0;
+  const p = Math.min(L.debt + LC_CREDIT, (res.spin.mini ? LC_PAY_MINI : LC_PAY) * res.cleared); if (!(p > 0)) return 0;
+  L.debt -= p; L.paid += p; return p;
+}
+const lcBest = () => { try { return JSON.parse(localStorage.getItem('bp:lcBest') || 'null'); } catch(e){ return null; } };
+function lcRecord(){ const L = climb.lc, b = lcBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), paid: Math.max(b.paid || 0, L.paid) }; try { localStorage.setItem('bp:lcBest', JSON.stringify(n)); } catch(e){} }
 // 官方 AwardLines：送出後離下一層剩 0–2m → 額外 +3m 推過去
 function lineBonus(s){ const nx = FLOORS.find(f => climb.alt < f.m); if (nx){ const g = nx.m - climb.alt - s - (climb.bonusRem || 0); if (g >= 0 && g <= 2) s += 3; } return s; }
 // 官方 GiveBonus：加成先進 bonusremaining，每幀爬 min(10, 10%)（≤0.05 一次補完）；一次 ≥2 → speed_tick_whirl（隊友那一側不響）
@@ -14989,6 +15019,7 @@ function climbOnLock(res){
       b2b = -1;                                    // 不能累積 B2B
     }
     if (sunHas('voidc') && !res.spin){ atk = 0; b2b = -1; if (clearMsg) clearMsg.lines.unshift({ text:'VOID', color:'#ff6070', size:'sm' }); }   // REQUIEM F6：普通消行不送、不接 B2B
+    if (climb.lc){ const p = lcPay(res); if (p > 0 && clearMsg) clearMsg.lines.unshift({ text: climb.lc.debt > .05 ? `PAID ${p.toFixed(1)} M` : 'DEBT PAID OFF', color:'#ffd36a', size:'sm' }); }
     if (climb.tc){ const m = [0, 1, 3, 5, 8][Math.min(4, res.cleared)]; b2b = -1; if (m){ addAlt(m); altGain(m); } }   // A TRUE CLASSIC：消 1／2／3／4 行直接爬 1／3／5／8 公尺；攻擊照 QP 的基本表（抵銷別人打來的垃圾、多的送出去），沒有 spin／combo／B2B 加成
     if (climb.kind === 'qp') passGate();
     climb.lastAtk = atk; if (res.combo >= 2) climb.comboPow = Math.min(Math.max(climb.comboPow || 0, atk), 7);   // 官方 combopower
@@ -16202,7 +16233,7 @@ function layoutDeck(){
 const CSTAR_FLIP = new Map();   // 剛翻成逆位、還沒播星星動畫的卡
 const CSTAR_IMG = ['data:image/webp;base64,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', 'data:image/webp;base64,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'];
 const COMBO_NAMES = {};   // 單張逆位一律用官方名（tetrio.js zenithMods *_reversed：THE TYRANT／THE EXILE／THE WARLOCK…），不另外取名
-const CB_CLS = ['cb', 'cb-swl', 'cb-sw', 'cb-dec', 'cb-div', 'cb-cls', 'cb-dlk', 'cb-esc', 'cb-gm', 'cb-stv', 'cb-con', 'cb-pro', 'cb-rat'];
+const CB_CLS = ['cb', 'cb-lc', 'cb-swl', 'cb-sw', 'cb-dec', 'cb-div', 'cb-cls', 'cb-dlk', 'cb-esc', 'cb-gm', 'cb-stv', 'cb-con', 'cb-pro', 'cb-rat'];
 let qpRevealCard = -1;            // 正在揭示的逆位卡（-1 = 顯示牌組）
 // 紅色多邊形背景：隨機五角形／六角形，各自延遲閃動
 function qprPolys(){
@@ -18046,7 +18077,7 @@ function renderModSel(){
     if (c.ev){ el.classList.add('ozm'); const o = zmImg('zm_outline', 'outline'); if (o) el.insertAdjacentHTML('beforeend', `<img class="zout" alt="" src="${o}"><i class="zoutc" style="--om:url('${o}')"></i>`); }   // THE WORLD：選了一樣有外框
     { const cd = zmImg('zm_crystald', 'crystal-dark'), cr = zmImg('zm_crystal', 'crystal');   // 星星（水晶）：本站沒有精通，每張卡都直接顯示
       if (cd) el.insertAdjacentHTML('beforeend', `<img class="zcrd" alt="" src="${cd}">`); if (cr) el.insertAdjacentHTML('beforeend', `<img class="zcr" alt="" src="${cr}">`); }                                   // THE WORLD：去背卡圖，跟官方卡一樣不畫框
-    if (c.base === 'gravity' && towerExt) el.insertAdjacentHTML('beforeend', `<b class="extb" style="--exc:${TOWER_EXT[towerExt - 1].col}">+${towerExt}</b>`);   // THE TOWER：目前擴建層數
+    if (c.base === 'gravity' && towerExt) el.insertAdjacentHTML('beforeend', `<b class="extb" title="+${towerExt}">${TOWER_EXT.map((t, k) => `<i${k < towerExt ? ` class="on" style="--exc:${t.col}"` : ''}></i>`).join('')}</b>`);   // THE TOWER：目前擴建層數
     // ABYSS 卡右上角不放 mod 圖標（使用者要求拿掉）
     // 官方：點一下＝選／取消；按住 0.5 秒＝逆位（按住時卡片縮小；滑鼠移出去取消，移回來重新計時）；手指滑動＝瀏覽，不算點
     let pressT = 0, downPt = null;
@@ -20664,7 +20695,7 @@ $('modBack').onclick = () => setScreen('multisel');
 const EASY = { resetHeld: 0, eatReset: false };
 function qpStart(easy){
   qrOutOfLobby();
-  if (TC_ARM.on && tcEligible()){ startClimb('qp', { classic: true }); say('A TRUE CLASSIC'); return; }                                                        // 結算時按 AGAIN（＝START）：結算區塊收回去
+  if (TC_ARM.on && tcEligible()){ const lc = TC_ARM.kind === 'lc'; startClimb('qp', lc ? { longcon: true } : { classic: true }); say(tcName()); if (lc) qcSys('THE LONG CON: every metre you climb is doubled, and the extra is debt. Spin clears pay it back (10m a line, minis 5m). Enter a new floor still in debt and you lose 1.5x what you owe. This run is recorded separately.'); return; }                                                        // 結算時按 AGAIN（＝START）：結算區塊收回去
   { const st = cardState(CHARIOT_CARD); if (st) easy = [0, 2, 3, 5, 10][st]; }   // THE CHARIOT（EASY）×2／THE IDIOT ×3／THE DISADVANTAGE ×5／AUTOPILOT ×10
   if (pickedMods.has('world') && typeof QPK !== 'undefined'){ QPK.open(true); return; }
   if ((pickedMods.has('sun') || pickedMods.has('death')) && towerExt < 5){ buildTower(5); renderModSel(); say('CHALLENGE MOD · THE TOWER EXTENDED TO 5/5'); qcSys('CHALLENGE MOD requires the full tower: extended to 5/5.'); }   // THE WORLD：整個換成 Zenith Clicker（QUICK PICK）
@@ -20676,19 +20707,25 @@ function qpStart(easy){
 // ── A TRUE CLASSIC 的選卡畫面：只選 NO HOLD＋GRAVITY 時長按 START 1 秒 → 跟選逆位卡一樣的揭示演出（牌組那一塊換成揭示畫面），
 //    只是這次是兩張卡一起從牌組甩出來、各轉 360° 落在中間並排，整套棕色。停在選卡畫面，再按 START 才開局。
 //    點揭示畫面或再長按一次 START＝取消，回到牌組。qpRevealCard＝-3 代表現在開著的是這個揭示。
-const TC_ARM = { on: false, t: 0, raf: 0, eat: false };
-const tcEligible = () => pickedMods.size === 2 && pickedMods.has('nohold') && pickedMods.has('gravity');
+const TC_ARM = { on: false, kind: 'tc', t: 0, raf: 0, eat: false };
+const tcEligible0 = () => pickedMods.size === 2 && pickedMods.has('nohold') && pickedMods.has('gravity');
+const LC_MODS = ['volatile', 'allspin', 'expert'];
+const lcEligible = () => pickedMods.size === 3 && LC_MODS.every(m => pickedMods.has(m));
+const tcKindNow = () => tcEligible0() ? 'tc' : lcEligible() ? 'lc' : '';
+const tcEligible = () => TC_ARM.on ? tcKindNow() === TC_ARM.kind : !!tcKindNow();          // 已經開著：卡組還是同一套才算
+const LC_SP = () => ({ els: tcCards(LC_MODS), name: 'THE LONG CON', fl: 'Everyone gets paid. For a while.' + (lcBest() ? ` · BEST ${Math.floor(lcBest().alt || 0)}M` : ''), cls: 'cb-lc', arm: true });
+const tcName = () => TC_ARM.kind === 'lc' ? 'THE LONG CON' : 'A TRUE CLASSIC';
 const tcBest = () => { try { return JSON.parse(localStorage.getItem('bp:tcBest') || 'null'); } catch(e){ return null; } };
 function tcRecord(){
   const T = climb.tc, b = tcBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), score: Math.max(b.score || 0, T.score), lines: Math.max(b.lines || 0, T.lines), level: Math.max(b.level || 0, T.level) };
   try { localStorage.setItem('bp:tcBest', JSON.stringify(n)); } catch(e){}
 }
-function tcCards(){ const g = $('modGrid'); if (!g) return []; return ['nohold', 'gravity'].map(b => g.children[QDECK.findIndex(c => c.base === b)]).filter(Boolean); }
+function tcCards(ids = ['nohold', 'gravity']){ const g = $('modGrid'); if (!g) return []; return ids.map(b => g.children[QDECK.findIndex(c => c.base === b)]).filter(Boolean); }
 function tcReveal(animate, sp){
   const box = $('qpReveal'), g = $('modGrid'), els = sp ? sp.els : tcCards(); if (!box || els.length < 2) return;
   const vis = !g.classList.contains('hidden'), from = animate && vis ? els.map(el => el.getBoundingClientRect()) : null;
   const dim = els.map(el => [el.offsetWidth || 150, el.offsetHeight || 228]);
-  qpRevealCard = sp ? -4 : -3;
+  qpRevealCard = sp && !sp.arm ? -4 : -3;
   const qc = $('qprCard'); qc.innerHTML = els.map(() => '<div class="tcp"></div>').join(''); qc.removeAttribute('style');
   els.forEach((el, i) => { const c = el.cloneNode(true); c.removeAttribute('style'); c.className = el.className.replace(/\b(pressing|hov)\b/g, '') + ' tc-clone'; c.style.width = dim[i][0] + 'px'; c.style.height = dim[i][1] + 'px'; qc.children[i].appendChild(c); });
   const b = tcBest();
@@ -20715,7 +20752,7 @@ function tcReveal(animate, sp){
   }
   qprFit();
 }
-function tcRevealHide(){ const box = $('qpReveal'); if (box) box.classList.remove('tc', 'anim'); if (qpRevealCard === -3) showReveal(-1); }
+function tcRevealHide(){ const box = $('qpReveal'); if (box){ box.classList.remove('tc', 'anim', ...CB_CLS); $('qprCard').removeAttribute('style'); } if (qpRevealCard === -3) showReveal(-1); }
 // ── 組合揭示：選到 SWAMP WATER LITE／SWAMP WATER／EMPEROR'S DECADENCE／DIVINE MASTERY 的那一下，整組卡用同一套甩牌演出亮一次（各自的顏色），
 //    停在揭示畫面，點一下才回牌組。qpRevealCard＝-4。只是演出，不改規則。
 const CB_SPEC = { 'Swamp Water Lite': ['cb-swl', 'Comes in 8 different flavors!'], 'Swamp Water': ['cb-sw', 'The worst of all worlds.'], "Emperor's Decadence": ['cb-dec', "The Devil's lesson in humility."], 'Divine Mastery': ['cb-div', 'The universe is yours.'],
@@ -20738,19 +20775,20 @@ function cbCheck(cn){                                               // refreshQu
 function tcArm(on){
   if (on === TC_ARM.on) return;
   if (on && !tcEligible()) return;
+  if (on){ TC_ARM.kind = tcKindNow(); if (qpRevealCard === -4) cbHide(); }
   TC_ARM.on = on;
-  if (on){ deckBusy(900); tcReveal(uiDetail() > 0); sfxEv('cardrev', 'card_select_reverse'); say('A TRUE CLASSIC · PRESS START'); }
+  if (on){ deckBusy(900); tcReveal(uiDetail() > 0, TC_ARM.kind === 'lc' ? LC_SP() : undefined); sfxEv('cardrev', 'card_select_reverse'); say(tcName() + ' · PRESS START'); }
   else { tcRevealHide(); sfxEv('cardsel', 'card_select'); }
   tcStartLabel();
 }
-function tcStartLabel(){ const sb = $('modStart'); if (!sb) return; sb.classList.toggle('tc', TC_ARM.on); const q = $('qpCombo'); if (q && TC_ARM.on) q.textContent = '"A TRUE CLASSIC"'; }
+function tcStartLabel(){ const sb = $('modStart'); if (!sb) return; sb.classList.toggle('tc', TC_ARM.on); sb.classList.toggle('lc', TC_ARM.on && TC_ARM.kind === 'lc'); const q = $('qpCombo'); if (q && TC_ARM.on) q.textContent = '"' + tcName() + '"'; }
 const tcBlocked = () => document.body.classList.contains('qpres') || document.body.classList.contains('qpinres') || document.body.classList.contains('qpg') || document.body.classList.contains('game') || screen !== 'modsel' || (typeof QR !== 'undefined' && QR.inline);   // 結算頁／對戰中不開揭示（狀態留著，AGAIN 一樣是 classic）
 // renderModSel／切頁之後：卡組不再是 NO HOLD＋GRAVITY 就自動取消；還在的話把揭示畫面補回來
 function tcSync(){
   if (!TC_ARM.on){ if (qpRevealCard === -3) tcRevealHide(); return; }
   if (!tcEligible()){ TC_ARM.on = false; tcRevealHide(); tcStartLabel(); return; }
   if (tcBlocked()){ if (qpRevealCard === -3) tcRevealHide(); tcStartLabel(); return; }
-  if (qpRevealCard !== -3 || $('qpReveal').classList.contains('hidden')) tcReveal(false);
+  if (qpRevealCard !== -3 || $('qpReveal').classList.contains('hidden')) tcReveal(false, TC_ARM.kind === 'lc' ? LC_SP() : undefined);
   tcStartLabel();
 }
 new MutationObserver(() => { if (TC_ARM.on) requestAnimationFrame(tcSync); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
@@ -20853,6 +20891,10 @@ function qpShowResult(reason, info){
   $('qrFl').innerHTML = `<s>F</s>${fl.n}`; $('qrFlSub').textContent = fl.name;
   $('qrCsp').innerHTML = `<s>CSP</s>${c.cspPeak || c.csp || 1}`;
   $('qrCspSub').textContent = `${clockText(c.elapsed)} · ${(teamPieces() / Math.max(c.elapsed / 1000, .001)).toFixed(2)} PPS`;
+  if (c.lc){ const b = lcBest() || {}, L = c.lc;                           // THE LONG CON：成績另外記
+    $('qrWkL').textContent = 'THE LONG CON · DEBT PAID'; $('qrWk').innerHTML = `${L.paid.toFixed(1)}<s>M</s>`;
+    sub.classList.toggle('pb', c.alt > 0 && c.alt >= (b.alt || 0));
+    sub.textContent = `BORROWED ${L.borrowed.toFixed(0)}M · ${L.calls} MARGIN CALL${L.calls === 1 ? '' : 'S'} (−${L.lost.toFixed(0)}M) · BEST ${Math.floor(b.alt || 0)}M`; }
   if (c.tc){ const b = tcBest() || {};                                    // A TRUE CLASSIC：成績另外記，這一格改放原版的分數／行數／等級
     $('qrWkL').textContent = 'A TRUE CLASSIC · SCORE'; $('qrWk').innerHTML = c.tc.score.toLocaleString('en-US');
     sub.classList.toggle('pb', c.tc.score > 0 && c.tc.score >= (b.score || 0));
