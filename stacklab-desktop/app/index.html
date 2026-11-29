@@ -2308,6 +2308,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   @keyframes qrPb{ to{ text-shadow:0 0 26px #ffcf6a, 0 0 6px #fff; } }
   :is(#qpResult, #modsel) .qr-modl{ display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px; margin:-4px 0 10px; font-size:clamp(22px,6.5vw,32px); color:#ffe1d3; }
   :is(#qpResult, #modsel) .qr-modl:empty{ display:none; }
+  :is(#qpResult, #modsel) .qr-modl img.mown{ filter:grayscale(1) contrast(1.4) brightness(1.2) url(#mownDuo); }
   :is(#qpResult, #modsel) .qr-modl .cmbn{ width:100%; text-align:center; font-size:13px; letter-spacing:.08em; color:#e3906d; }
   :is(#qpResult, #modsel) .qr-box{ background:#3c150e; text-align:center; padding:7px 4px 8px; margin-bottom:8px; }
   :is(#qpResult, #modsel) .qr-box i{ display:block; font-style:normal; font-size:12px; letter-spacing:.08em; color:#7a3a28; }
@@ -4514,7 +4515,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
       <div class="qr-head">▼ <span id="qrHead">QUICK PLAY</span> ▼</div>
       <div class="qr-lbl">YOUR FINAL ALTITUDE</div>
       <div class="qr-alt" id="qrAlt"></div>
-      <div class="qr-modl" id="qrModl"></div>
+      <div class="qr-modl" id="qrModl"></div><svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="mownDuo" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".671 0 0 0 .302  .678 0 0 0 .149  .663 0 0 0 .09  0 0 0 1 0"/></filter></svg>
       <div class="qr-contrib hidden" id="qrContrib"></div>
       <div class="qr-box"><i id="qrWkL">THIS WEEK'S PERSONAL RANK</i><b id="qrWk"></b><small id="qrWkSub"></small></div>
       <div class="qr-row2">
@@ -13476,6 +13477,16 @@ function modColorHTML(ids, kind = 'result'){
   return ids.map(id => MOD_FLAG(id) || (id === 'duo' && ids.includes('hearts')) ? '' : modColorOne(id, ids, kind)).join('');
 }
 // 黑白圖示只用在 QP 觀戰右邊排行榜跟 TETRA CHANNEL（官方 pbicons-tetra），而且只有正位官方 mod 是黑白；逆位／FLIPSIDE／ABYSS／活動卡一律彩色
+// 結算畫面：官方 mod（正位／逆位）用官方 pbicons-result 原圖；本站自己加的（活動卡／FLIPSIDE／ABYSS）去色，壓成跟官方圖同一組米色＋深棕
+function modResultHTML(ids){
+  return ids.map(id => {
+    if (MOD_FLAG(id) || (id === 'duo' && ids.includes('hearts'))) return '';
+    const d = DECK_ALL.find(c => c.base === id || c.rev === id); if (!d) return '';
+    const own = d.ev || (d.rev === id && (ids.includes('fs_' + id) || ids.includes('ab_' + id)));
+    const h = modColorOne(id, ids);
+    return own ? h.replace('class="mflat evimg mcol"', 'class="mflat evimg mcol mown"') : h;
+  }).join('');
+}
 function modFlatHTML(ids){
   if (!modFlat()) return modColorHTML(ids);
   return ids.map(id => {
@@ -20831,7 +20842,7 @@ function qpShowResult(reason, info){
     }
   }
   { const ms = isExpert() ? mods.filter(m => m !== 'expert') : mods;
-    const mf = ms.length ? modFlatHTML(ms) : '';                   // 正位官方 mod 用黑白圖示，逆位／活動卡維持彩色
+    const mf = ms.length ? modResultHTML(ms) : '';                   // 正位官方 mod 用黑白圖示，逆位／活動卡維持彩色
     $('qrModl').innerHTML = mf || ms.map(m => { const d = DECK_ALL.find(x => x.base === m || x.rev === m); return d ? `<b class="mflat txt" title="${m.toUpperCase()}">${d.icon}</b>` : ''; }).join(''); }
   $('qrWk').innerHTML = `<s>№</s>${info.weekRank}`;
   const sub = $('qrWkSub'); sub.classList.toggle('pb', info.pb);
@@ -20864,7 +20875,7 @@ function qpShowResultQPK(r){
   $('qrHead').textContent = r.combo ? r.combo.replace(/"/g, '').toUpperCase() : 'QUICK PICK' + (ms.length ? ' · ' + ms.length + ' MOD' + (ms.length > 1 ? 'S' : '') : '');
   const alt = $('qrAlt'); alt.innerHTML = `<b>${ai.toLocaleString('en-US')}</b><small>.${ad}</small><em>M</em>`; alt.classList.toggle('pb', !!r.pb);
   $('qrContrib').classList.add('hidden');
-  { const all = [...ms, 'world'], mf = modFlatHTML(all);                 // 結算的 mod 圖示：THE WORLD 也要列出來
+  { const all = [...ms, 'world'], mf = modResultHTML(all);                 // 結算的 mod 圖示：THE WORLD 也要列出來
     $('qrModl').innerHTML = mf || all.map(m => { const d = DECK_ALL.find(x => x.base === m || x.rev === m); return d ? (d.ev ? `<img class="mflat evimg" alt="" src="${evImg('ev_' + m)}">` : `<b class="mflat txt">${d.icon}</b>`) : ''; }).join(''); }
   $('qrWkL').textContent = 'PERSONAL BEST'; $('qrWk').innerHTML = `${Math.max(r.prevBest > -1e9 ? r.prevBest : 0, r.counted ? r.height : 0).toFixed(1)}<s>M</s>`;
   const sub = $('qrWkSub'); sub.classList.toggle('pb', !!r.pb);
