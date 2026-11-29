@@ -1047,7 +1047,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   #modStart.tc.lc small{ color:#e6cf7a !important; }
   #modStart.tc.ha{ background-color:#1b1a17 !important; border-color:#d9d0bd !important; color:#f4eddc !important; box-shadow:0 0 18px rgba(217,208,189,.4) !important; }
   #modStart.tc.ha small{ color:#bdb4a2 !important; }
-  .qpl-reveal.cb-ha{ --cb0:#060605; --cb2:#2b2924; --cb1:#e8e0cf; --cb3:#ffffff; --cb4:#bdb4a2; --cbf:grayscale(.85) sepia(.3) contrast(1.15) brightness(.95); }   /* THE HUNGER ARTIST：骨白、灰燼 */
+  .qpl-reveal.cb-ha{ --cb0:#060605; --cb2:#2b2924; --cb1:#e8e0cf; --cb3:#ffffff; --cb4:#bdb4a2; --cbf:grayscale(.85) sepia(.3) contrast(1.15) brightness(.95); }   /* THE MAGNUM OPUS：畫布的白 */
   .qpl-reveal.cb-lc{ --cb0:#070601; --cb2:#4a4210; --cb1:#e6c453; --cb3:#fff6d2; --cb4:#e3cf8a; --cbf:sepia(.75) saturate(1.5) hue-rotate(8deg) brightness(1.02); }   /* THE LONG CON：假鈔的金 */
   /* ── 官方 #pair（配對到對手的動畫）：tetrio.css 原樣照搬，只把字型換成本站載得到的同一套 ── */
   #pair{ position:fixed; inset:0; z-index:10000; overflow:hidden; user-select:none; }
@@ -7541,7 +7541,7 @@ function drawClimbHUD(wide){
   line('ATTACK', [String(TSn), `, ${(TSn / secs * 60).toFixed(prec2())}/M`], QC);
   line('PIECES', [String(TPc), `, ${(TPc / secs).toFixed(prec2())}/S`], QC);
   if (climb.kind === 'qp') line("KO'S", String(climb.kos || 0), QC);
-  if (climb.ha){ const H = climb.ha; if (H.food > 0) line(H.food >= HA_INSP ? 'INSPIRED' : 'FOOD', [String(Math.ceil(H.food)), ' %'], H.food >= HA_INSP ? '#8fe0a8' : H.food > 25 ? '#efe6d2' : '#ffb060'); else line('STARVING', [Math.max(0, (HA_STARVE - H.starve) / 1000).toFixed(1), ' S'], '#ff6070'); }
+  if (climb.ha){ const H = climb.ha, need = H.pal.filter(t => t !== 'O'); line('PALETTE', [`${need.filter(t => H.done[t]).length}/${need.length}`, ' ' + H.pal.map(t => H.done[t] ? t.toLowerCase() : t).join(' ')], '#efe6d2'); }
   if (climb.lc){ const L = climb.lc, hot = L.flash && performance.now() - L.flash < 1500; line(L.debt > .05 || hot ? 'DEBT' : 'CREDIT', [Math.abs(L.debt).toFixed(1), ' M'], hot ? '#ff6070' : L.debt > .05 ? '#ffd36a' : '#8fe0a8'); }
   }
   if (climb.kind === 'qp' && SR && !(climb.custom && !climb.custom.tower)){                // 實機 QP：名字小小的寫在盤面框底部正中間（高度表上面）；Duo 兩個盤面各寫各的
@@ -10862,7 +10862,7 @@ function cstreakFresh(){ if (climb){ climb.staleP = 0; climb.staleT = climb.elap
 function refillQueue(){
   if (climb && climb.tut && climb.tut.q){ while (queue.length < 6 && climb.tut.q.length) queue.push(climb.tut.q.shift()); return; }   // 教學：只發課程指定的方塊
   while (queue.length < 6){ const last = queue.length ? queue[queue.length - 1] : active && active.type;
-    queue.push(climb && sunHas('rep') && last && Math.random() < (dRe() ? .7 : .5) ? last : climb && sunHas('ugly') ? uglyPiece() : chalOn() ? reqNext() : nextBag()); }   // DEATH F1：一半機率跟上一顆一樣（REQUIEM 70%）   // THE SUN F9：醜方塊
+    queue.push(climb && climb.ha ? haPiece() : climb && sunHas('rep') && last && Math.random() < (dRe() ? .7 : .5) ? last : climb && sunHas('ugly') ? uglyPiece() : chalOn() ? reqNext() : nextBag()); }   // DEATH F1：一半機率跟上一顆一樣（REQUIEM 70%）   // THE SUN F9：醜方塊
 }
 // REQUIEM：F4 沒有 T／I、F3 沒有 I、F6 每 50 顆一顆六格、F8 一半是 O
 function oForce(tot){                                                // 只決定「要不要強制發 O」；連續 O 的上限在 reqNext 收尾（oCap）
@@ -11937,7 +11937,7 @@ const ZEN_DEF = { leveling:'ON', infhold:false, spins:'ALL-MINI+', combo:'MULTIP
 const zenCfg = () => { try { return Object.assign({}, ZEN_DEF, JSON.parse(localStorage.getItem('bp:zen') || '{}')); } catch(e){ return { ...ZEN_DEF }; } };
 const isZen = () => !!(climb && climb.kind === 'practice' && climb.sub === 'zen');
 const ruleOf = k => climb && climb.custom ? climb.custom[k] : isZen() ? (climb.zen || (climb.zen = zenCfg()))[k] : undefined;
-const nextShown = () => { if (climb && climb.tc) return 1; if (climb && climb.ha) return climb.ha.food <= 0 ? 1 : Math.min(5, 1 + Math.ceil(climb.ha.food / 25)); const C = climb && climb.custom; if (C) return C.nextq ? Math.max(0, Math.min(6, Math.round(C.next))) : 0; return isAb('ascetic') ? 0 : (hasMod('ascetic') || sunHas('next1')) ? 1 : isAb('exile') ? 2 : 5; };   // ABSOLUTE SILENCE：完全沒有 NEXT；OBLIVION：只看 2 顆
+const nextShown = () => { if (climb && climb.tc) return 1;  const C = climb && climb.custom; if (C) return C.nextq ? Math.max(0, Math.min(6, Math.round(C.next))) : 0; return isAb('ascetic') ? 0 : (hasMod('ascetic') || sunHas('next1')) ? 1 : isAb('exile') ? 2 : 5; };   // ABSOLUTE SILENCE：完全沒有 NEXT；OBLIVION：只看 2 顆
 
 // 進遊戲的 mod：拿掉 EASY 卡（THE CHARIOT 各階段）跟 THE WORLD；FLIPSIDE／ABYSS 旗標只由 EASY 卡造成的也拿掉
 function qpRunMods(src){
@@ -11990,7 +11990,7 @@ function startClimb(kind = 'qp', opts = {}){
   };
   if (climb.opp && opts.keepScore) climb.opp.score = opts.keepScore.opp;
   if (kind === 'qp' && opts.classic) climb.tc = { level: 0, lines: 0, score: 0, push: 0, softLock: false };
-  if (kind === 'qp' && opts.hunger) climb.ha = { food: 100, eaten: 0, meals: 0, starve: 0, low: 100, insp: 0 };   // THE HUNGER ARTIST（本站自創，The Starving Artist 的進階）
+  if (kind === 'qp' && opts.hunger){ climb.ha = { pal: [], done: {}, bag: [], works: 0, spins: 0, earned: 0 }; haPalette(true); }   // THE MAGNUM OPUS（本站自創，The Starving Artist 的進階）
   if (kind === 'qp' && opts.longcon) climb.lc = { debt: 0, borrowed: 0, paid: 0, lost: 0, calls: 0, clean: 0 };   // THE LONG CON（本站自創，The Con Artist 的進階）
   if (kind === 'league' && opts.lv && opts.seed){ let a = opts.seed >>> 0 || 1; climb.rng = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }   // RIVALS TL：兩邊同種子＝同一串方塊
   if (isZen()){ const z = zenSave(); climb.zenLv = z.level || 1; climb.zenProg = z.progress || 0; climb.score = z.score || 0; }   // 官方 ZEN 從存檔的等級／進度／分數接著玩
@@ -14243,7 +14243,6 @@ function addAlt(d, passive){
   if (climb.hearts && d > 0 && (climb.downed || (climb.duo && !climb.duo.alive))) return;   // Bleeding Hearts：有人倒下時高度不會增加
   const cur = floorOf(climb.alt);
   if (passive && d > 0) d *= speedCap(climb.alt);
-  if (climb.ha && d > 0 && climb.ha.food >= HA_INSP) d *= 1.5;                                 // THE HUNGER ARTIST：吃飽（INSPIRED）爬升 ×1.5
   if (climb.lc && d > 0){ climb.lc.debt += d; climb.lc.borrowed += d; d *= 2; }                // THE LONG CON：每一公尺都多借一公尺，記在債上
   const lo = climb.rvOn ? Math.min(FLOORS[cur.n - 1].m, FLOORS[3].m) : FLOORS[cur.n - 1].m;   // REQUIEM F5：復活任務超時會掉，最低到 F4 的地板
   climb.alt = deathGate(Math.max(lo, climb.alt + d));   // DEATH F5：關卡沒過就卡在關卡高度   // 進了新樓層就掉不回前一層（Tyrant 往下掉最多停在這層的地板）
@@ -14269,21 +14268,28 @@ function lcPay(res){
   const p = Math.min(L.debt + LC_CREDIT, (res.spin.mini ? LC_PAY_MINI : LC_PAY) * res.cleared); if (!(p > 0)) return 0;
   L.debt -= p; L.paid += p; return p;
 }
-// THE HUNGER ARTIST：FOOD 一直掉（每秒 3，樓層越高越快），只有 spin 消行能吃（每行 25，mini 12）。
-// FOOD 越少 NEXT 越少（5→1）；≥75 是 INSPIRED，爬升 ×1.5；歸零後撐 10 秒沒吃到就結束。
-const HA_DRAIN = 3, HA_EAT = 25, HA_EAT_MINI = 12, HA_INSP = 75, HA_STARVE = 10000;
-function haTick(dt){
-  const H = climb.ha; if (!H || climb.cd || climb.over) return;
-  if (H.food > 0){ H.food = Math.max(0, H.food - HA_DRAIN * (1 + (floorOf(climb.alt).n - 1) * .08) * dt / 1000); H.starve = 0; if (H.food >= HA_INSP) H.insp += dt; if (H.food <= 0) say('STARVING · SPIN TO EAT'); }
-  else { H.starve += dt; if (H.starve >= HA_STARVE){ H.dead = true; say('STARVED'); endClimb('topout'); } }
-  H.low = Math.min(H.low, H.food);
+// THE MAGNUM OPUS：買不起整盒顏料——方塊只會從 4 種裡面發（PALETTE）。
+// 用調色盤上的每一種方塊各做一次 spin 消行（O 不用）＝完成一幅 MASTERPIECE：爬升加成 10m × 樓層，然後換一組新的調色盤。
+const HA_SIZE = 4, HA_BONUS = 10;
+function haPalette(first){
+  const H = climb.ha, old = H.pal.join(''); let pal, k = 0;
+  do { pal = 'IOTSZJL'.split('').sort(() => Math.random() - .5).slice(0, HA_SIZE); }
+  while (k++ < 40 && (pal.filter(t => 'IJLT'.includes(t)).length < 2 || pal.slice().sort().join('') === old.split('').sort().join('')));   // 至少兩種好擺的；不跟上一組一樣
+  H.pal = 'IOTSZJL'.split('').filter(t => pal.includes(t)); H.done = {}; H.bag = [];
+  if (!first) queue.length = Math.min(queue.length, 2);                // 已經排好的只留兩顆，後面馬上換新顏料
 }
-function haEat(res){
-  const H = climb.ha; if (!H || !res.spin || !res.cleared) return 0;
-  const e = (res.spin.mini ? HA_EAT_MINI : HA_EAT) * res.cleared; H.food = Math.min(100, H.food + e); H.eaten += e; H.meals++; H.starve = 0; return e;
+function haPiece(){ const H = climb.ha; if (!H.bag.length) H.bag = H.pal.slice().sort(() => Math.random() - .5); return H.bag.pop(); }
+function haSpin(res){
+  const H = climb.ha; if (!H || !res.spin || !res.cleared || !H.pal.includes(res.type) || res.type === 'O' || H.done[res.type]) return;
+  H.done[res.type] = 1; H.spins++;
+  const need = H.pal.filter(t => t !== 'O'), n = need.filter(t => H.done[t]).length;
+  if (n < need.length){ say(`${res.type}-SPIN PAINTED · ${n}/${need.length}`); return; }
+  const b = HA_BONUS * floorOf(climb.alt).n; H.works++; H.earned += b; giveBonus(b); haPalette(); refillQueue();
+  say(`MASTERPIECE · +${b} M`);
+  setTimeout(() => { if (climb && !climb.over) clearMsg = { lines: [{ text: 'MASTERPIECE', color: '#efe6d2', size: 'lg' }, { text: `+${b} M · NEW PALETTE ${H.pal.join(' ')}`, color: '#fff3c4', size: 'sm' }], t: performance.now() }; }, 0);
 }
 const haBest = () => { try { return JSON.parse(localStorage.getItem('bp:haBest') || 'null'); } catch(e){ return null; } };
-function haRecord(){ const b = haBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), time: Math.max(b.time || 0, climb.elapsed || 0) }; try { localStorage.setItem('bp:haBest', JSON.stringify(n)); } catch(e){} }
+function haRecord(){ const H = climb.ha, b = haBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), works: Math.max(b.works || 0, H.works) }; try { localStorage.setItem('bp:haBest', JSON.stringify(n)); } catch(e){} }
 const lcBest = () => { try { return JSON.parse(localStorage.getItem('bp:lcBest') || 'null'); } catch(e){ return null; } };
 function lcRecord(){ const L = climb.lc, b = lcBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), paid: Math.max(b.paid || 0, L.paid) }; try { localStorage.setItem('bp:lcBest', JSON.stringify(n)); } catch(e){} }
 // 官方 AwardLines：送出後離下一層剩 0–2m → 額外 +3m 推過去
@@ -15054,7 +15060,7 @@ function climbOnLock(res){
       b2b = -1;                                    // 不能累積 B2B
     }
     if (sunHas('voidc') && !res.spin){ atk = 0; b2b = -1; if (clearMsg) clearMsg.lines.unshift({ text:'VOID', color:'#ff6070', size:'sm' }); }   // REQUIEM F6：普通消行不送、不接 B2B
-    if (climb.ha){ const e = haEat(res); if (e > 0) say(`FED +${e}`); }                              // 不塞進消行文字：多一行會壓到 B2B 計數
+    if (climb.ha) haSpin(res);
     if (climb.lc){ const p = lcPay(res); if (p > 0) say(climb.lc.debt > .05 ? `PAID ${p.toFixed(1)} M` : 'DEBT PAID OFF'); }
     if (climb.tc){ const m = [0, 1, 3, 5, 8][Math.min(4, res.cleared)]; b2b = -1; if (m){ addAlt(m); altGain(m); } }   // A TRUE CLASSIC：消 1／2／3／4 行直接爬 1／3／5／8 公尺；攻擊照 QP 的基本表（抵銷別人打來的垃圾、多的送出去），沒有 spin／combo／B2B 加成
     if (climb.kind === 'qp') passGate();
@@ -15387,7 +15393,7 @@ function climbTick(dt){
   if (!climb || climb.over) return;
   sirenTick(dt);
   windupTick(dt);
-  if (climb.ha){ haTick(dt); if (!climb || climb.over) return; }
+
   if (climb.duo) duoTick(dt);
   if (climb.over) return;
   // 滾進中的垃圾：每 rollMs 長一行
@@ -20736,7 +20742,7 @@ function qpStart(easy){
   qrOutOfLobby();
   if (TC_ARM.on && tcEligible()){ startClimb('qp', tcOpts()); say(tcName()); tcIntro();
     if (climb && climb.lc) qcSys('THE LONG CON: every metre you climb is doubled, and the extra is debt. Spin clears pay it back (10m a line, minis 5m). Enter a new floor still in debt and you lose 1.5x what you owe. The first NEXT piece is sometimes a fake (it flickers to the real one now and then). This run is recorded separately.');
-    if (climb && climb.ha) qcSys('THE HUNGER ARTIST: your FOOD drains all the time. Only spin clears feed you (25 a line, minis 12). Less food means fewer NEXT pieces. Above 75 you are INSPIRED and climb 1.5x. Stay at zero for 10 seconds and the run ends. This run is recorded separately.');
+    if (climb && climb.ha) qcSys('THE MAGNUM OPUS: you can only afford four kinds of pieces (your PALETTE). Spin-clear once with every piece on it (O is free) to finish a MASTERPIECE: +10m per floor number, then a new palette. This run is recorded separately.');
     return; }
   { const st = cardState(CHARIOT_CARD); if (st) easy = [0, 2, 3, 5, 10][st]; }   // THE CHARIOT（EASY）×2／THE IDIOT ×3／THE DISADVANTAGE ×5／AUTOPILOT ×10
   if (pickedMods.has('world') && typeof QPK !== 'undefined'){ QPK.open(true); return; }
@@ -20758,12 +20764,12 @@ const haEligible = () => pickedMods.size === 2 && HA_MODS.every(m => pickedMods.
 const tcKindNow = () => tcEligible0() ? 'tc' : lcEligible() ? 'lc' : haEligible() ? 'ha' : '';
 const tcEligible = () => TC_ARM.on ? tcKindNow() === TC_ARM.kind : !!tcKindNow();          // 已經開著：卡組還是同一套才算
 const LC_SP = () => ({ els: tcCards(LC_MODS), name: 'THE LONG CON', fl: 'Everyone gets paid. For a while.' + (lcBest() ? ` · BEST ${Math.floor(lcBest().alt || 0)}M` : ''), cls: 'cb-lc', arm: true });
-const HA_SP = () => ({ els: tcCards(HA_MODS), name: 'THE HUNGER ARTIST', fl: 'Nobody is watching anymore.' + (haBest() ? ` · BEST ${Math.floor(haBest().alt || 0)}M` : ''), cls: 'cb-ha', arm: true });
-const tcName = () => TC_ARM.kind === 'lc' ? 'THE LONG CON' : TC_ARM.kind === 'ha' ? 'THE HUNGER ARTIST' : 'A TRUE CLASSIC';
+const HA_SP = () => ({ els: tcCards(HA_MODS), name: 'THE MAGNUM OPUS', fl: 'Four colours are all you can afford.' + (haBest() ? ` · BEST ${Math.floor(haBest().alt || 0)}M` : ''), cls: 'cb-ha', arm: true });
+const tcName = () => TC_ARM.kind === 'lc' ? 'THE LONG CON' : TC_ARM.kind === 'ha' ? 'THE MAGNUM OPUS' : 'A TRUE CLASSIC';
 const tcSp = () => TC_ARM.kind === 'lc' ? LC_SP() : TC_ARM.kind === 'ha' ? HA_SP() : undefined;
 const tcOpts = () => TC_ARM.kind === 'lc' ? { longcon: true } : TC_ARM.kind === 'ha' ? { hunger: true } : { classic: true };
 // 進階模式開局時盤面中間的大字
-function tcIntro(){ const L = climb && climb.lc ? ['THE LONG CON', '#ffd36a', 'CLIMB ×2 · PAY YOUR DEBT WITH SPINS', 'DO NOT TRUST THE NEXT PIECE'] : climb && climb.ha ? ['THE HUNGER ARTIST', '#efe6d2', 'ONLY SPIN CLEARS FEED YOU', 'STARVE FOR 10 SECONDS AND IT ENDS'] : null; if (!L) return;
+function tcIntro(){ const L = climb && climb.lc ? ['THE LONG CON', '#ffd36a', 'CLIMB ×2 · PAY YOUR DEBT WITH SPINS', 'DO NOT TRUST THE NEXT PIECE'] : climb && climb.ha ? ['THE MAGNUM OPUS', '#efe6d2', 'PALETTE ' + climb.ha.pal.join(' '), 'SPIN-CLEAR WITH EACH PIECE FOR A MASTERPIECE'] : null; if (!L) return;
   setTimeout(() => { if (climb && !climb.over) clearMsg = { lines: [{ text: L[0], color: L[1], size: 'lg' }, { text: L[2], color: '#fff3c4', size: 'sm' }, { text: L[3], color: '#fff3c4', size: 'sm' }], t: performance.now() }; }, 300); }
 const tcBest = () => { try { return JSON.parse(localStorage.getItem('bp:tcBest') || 'null'); } catch(e){ return null; } };
 function tcRecord(){
@@ -20941,10 +20947,10 @@ function qpShowResult(reason, info){
   $('qrFl').innerHTML = `<s>F</s>${fl.n}`; $('qrFlSub').textContent = fl.name;
   $('qrCsp').innerHTML = `<s>CSP</s>${c.cspPeak || c.csp || 1}`;
   $('qrCspSub').textContent = `${clockText(c.elapsed)} · ${(teamPieces() / Math.max(c.elapsed / 1000, .001)).toFixed(2)} PPS`;
-  if (c.ha){ const b = haBest() || {}, H = c.ha;                           // THE HUNGER ARTIST：成績另外記
-    $('qrWkL').textContent = 'THE HUNGER ARTIST · MEALS'; $('qrWk').innerHTML = String(H.meals);
+  if (c.ha){ const b = haBest() || {}, H = c.ha;                           // THE MAGNUM OPUS：成績另外記
+    $('qrWkL').textContent = 'THE MAGNUM OPUS · MASTERPIECES'; $('qrWk').innerHTML = String(H.works);
     sub.classList.toggle('pb', c.alt > 0 && c.alt >= (b.alt || 0));
-    sub.textContent = `${H.dead ? 'STARVED · ' : ''}INSPIRED ${(H.insp / 1000).toFixed(0)}S · LOWEST ${Math.ceil(H.low)}% · BEST ${Math.floor(b.alt || 0)}M`; }
+    sub.textContent = `${H.spins} PALETTE SPINS · +${H.earned}M EARNED · BEST ${Math.floor(b.alt || 0)}M`; }
   if (c.lc){ const b = lcBest() || {}, L = c.lc;                           // THE LONG CON：成績另外記
     $('qrWkL').textContent = 'THE LONG CON · DEBT PAID'; $('qrWk').innerHTML = `${L.paid.toFixed(1)}<s>M</s>`;
     sub.classList.toggle('pb', c.alt > 0 && c.alt >= (b.alt || 0));
