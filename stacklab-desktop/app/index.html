@@ -1047,6 +1047,10 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   #modStart.tc.lc small{ color:#e6cf7a !important; }
   #modStart.tc.ha{ background-color:#1b1a17 !important; border-color:#d9d0bd !important; color:#f4eddc !important; box-shadow:0 0 18px rgba(217,208,189,.4) !important; }
   #modStart.tc.ha small{ color:#bdb4a2 !important; }
+  #modStart.tc.sj{ background-color:#16122a !important; border-color:#a68cff !important; color:#ece4ff !important; box-shadow:0 0 18px rgba(166,140,255,.45) !important; }
+  #simPad button.sjlock{ opacity:.25; }                                /* THE STRAITJACKET：綁著時鎖住的轉向鍵 */
+  #modStart.tc.sj small{ color:#b9a8f0 !important; }
+  .qpl-reveal.cb-sj{ --cb0:#05040b; --cb2:#2a2150; --cb1:#b8a2ff; --cb3:#f2ecff; --cb4:#9a8bd0; --cbf:grayscale(.5) sepia(.3) hue-rotate(215deg) saturate(1.6) brightness(.95); }   /* THE STRAITJACKET：帆布白＋鎖鏈紫 */
   .qpl-reveal.cb-ha{ --cb0:#060605; --cb2:#2b2924; --cb1:#e8e0cf; --cb3:#ffffff; --cb4:#bdb4a2; --cbf:grayscale(.85) sepia(.3) contrast(1.15) brightness(.95); }   /* THE MAGNUM OPUS：畫布的白 */
   .qpl-reveal.cb-lc{ --cb0:#070601; --cb2:#4a4210; --cb1:#e6c453; --cb3:#fff6d2; --cb4:#e3cf8a; --cbf:sepia(.75) saturate(1.5) hue-rotate(8deg) brightness(1.02); }   /* THE LONG CON：假鈔的金 */
   /* ── 官方 #pair（配對到對手的動畫）：tetrio.css 原樣照搬，只把字型換成本站載得到的同一套 ── */
@@ -3459,6 +3463,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   .mg-stack .mg-sc b{ position:absolute; inset:0; display:grid; place-items:center; font:700 18px var(--t-font); color:#fff; background:#3a2a30; }
   .mg-sec.tc .mg-sc img{ filter:sepia(.8) saturate(1.3) brightness(.95) drop-shadow(0 6px 8px rgba(0,0,0,.55)); }
   .mg-sec.lc .mg-sc img{ filter:sepia(.75) saturate(1.5) hue-rotate(8deg) drop-shadow(0 6px 8px rgba(0,0,0,.55)); }
+  .mg-sec.sj .mg-sc img{ filter:grayscale(.5) sepia(.3) hue-rotate(215deg) saturate(1.6) drop-shadow(0 6px 8px rgba(0,0,0,.55)); } .mg-sec.sj .mg-name{ color:#c9b6ff; }
   .mg-sec.ha .mg-sc img{ filter:grayscale(.85) sepia(.3) contrast(1.15) drop-shadow(0 6px 8px rgba(0,0,0,.55)); }
   .mg-sec.tc .mg-name{ color:#e8c9a0; } .mg-sec.lc .mg-name{ color:#e6c453; } .mg-sec.ha .mg-name{ color:#efe6d2; }
   .mg-row{ box-sizing:border-box; max-width:100%; min-width:0; display:flex; gap:16px; align-items:flex-start; padding:14px 4px 16px; border-bottom:1px solid rgba(255,255,255,.07); }   /* 不要框：卡跟文字直接放 */
@@ -7554,6 +7559,8 @@ function drawClimbHUD(wide){
   line('ATTACK', [String(TSn), `, ${(TSn / secs * 60).toFixed(prec2())}/M`], QC);
   line('PIECES', [String(TPc), `, ${(TPc / secs).toFixed(prec2())}/S`], QC);
   if (climb.kind === 'qp') line("KO'S", String(climb.kos || 0), QC);
+  if (climb.sj){ const J = climb.sj, fr = sjFree(), hot = J.bad && performance.now() - J.bad < 400;
+    line(fr ? 'FREE' : 'STRAPS', fr ? [Math.max(0, (J.until - climb.elapsed) / 1000).toFixed(1), ' S'] : [`${J.straps}`, J.dir === 1 ? ' ↻ ONLY' : ' ↺ ONLY'], hot ? '#ff6070' : fr ? '#8fe0a8' : '#c9b6ff'); }
   if (climb.ha){ const H = climb.ha, need = H.pal.filter(t => t !== 'O'); line('PALETTE', [`${need.filter(t => H.done[t]).length}/${need.length}`, ' ' + H.pal.map(t => H.done[t] ? t.toLowerCase() : t).join(' ')], '#efe6d2'); }
   if (climb.lc){ const L = climb.lc, hot = L.flash && performance.now() - L.flash < 1500; line(L.debt > .05 || hot ? 'DEBT' : 'CREDIT', [Math.abs(L.debt).toFixed(1), ' M'], hot ? '#ff6070' : L.debt > .05 ? '#ffd36a' : '#8fe0a8'); }
   }
@@ -11002,6 +11009,7 @@ function move(dx,dy){
 function rotate(dir){                       // 1 順時針 / 3 逆時針 / 2 為 180
   if (!active || (climb && climb.rp)) return false;
   if (dir === 2 && climb && climb.tc) return false;                       // A TRUE CLASSIC：只有左右轉
+  if (climb && climb.sj && !sjFree() && dir !== climb.sj.dir){ climb.sj.bad = performance.now(); return false; }   // THE STRAITJACKET：綁著的時候只能往一個方向轉
   rsCheck(dir === 2 ? 'r180' : dir < 0 || dir === 3 ? 'rccw' : 'rcw');
   if (dir === 2 && climb && climb.custom && !climb.custom.r180) return false;
   cInput();
@@ -12004,6 +12012,8 @@ function startClimb(kind = 'qp', opts = {}){
   if (climb.opp && opts.keepScore) climb.opp.score = opts.keepScore.opp;
   if (kind === 'qp' && opts.classic) climb.tc = { level: 0, lines: 0, score: 0, push: 0, softLock: false };
   if (kind === 'qp' && opts.hunger){ climb.ha = { pal: [], done: {}, bag: [], works: 0, spins: 0, earned: 0 }; haPalette(true); }   // THE MAGNUM OPUS（本站自創，The Starving Artist 的進階）
+  if (typeof sjPad === 'function'){ sjPad.k = null; document.querySelectorAll('#simPad .sjlock').forEach(b => b.classList.remove('sjlock')); }
+  if (kind === 'qp' && opts.jacket) climb.sj = { dir: 1, straps: 5, esc: 0, until: 0, spins: 0, earned: 0, freeMs: 0 };   // THE STRAITJACKET（本站自創，The Escape Artist 的進階）
   if (kind === 'qp' && opts.longcon) climb.lc = { debt: 0, borrowed: 0, paid: 0, lost: 0, calls: 0, clean: 0 };   // THE LONG CON（本站自創，The Con Artist 的進階）
   if (kind === 'league' && opts.lv && opts.seed){ let a = opts.seed >>> 0 || 1; climb.rng = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }   // RIVALS TL：兩邊同種子＝同一串方塊
   if (isZen()){ const z = zenSave(); climb.zenLv = z.level || 1; climb.zenProg = z.progress || 0; climb.score = z.score || 0; }   // 官方 ZEN 從存檔的等級／進度／分數接著玩
@@ -12320,6 +12330,7 @@ function recordRun(kind, extra){
   if (climb && climb.demo) return;
   if (climb && climb.tc){ tcRecord(); return; }
   if (climb && climb.ha){ haRecord(); return; }
+  if (climb && climb.sj){ sjRecord(); sjPad.k = null; document.querySelectorAll('#simPad .sjlock').forEach(b => b.classList.remove('sjlock')); return; }
   if (climb && climb.lc){ lcRecord(); return; }                       // THE LONG CON：一樣另外記                       // A TRUE CLASSIC：成績另外記，不進一般 QP 的戰績／PB／成就                                   // DEMO（La bot 代打）不計戰績／成就／XP
   if (climb && climb.opts && climb.opts.easy) return;                // EASY MOD：不計戰績／PB／成就／XP
   if (!climb) return;
@@ -14303,6 +14314,31 @@ function haSpin(res){
 }
 const haBest = () => { try { return JSON.parse(localStorage.getItem('bp:haBest') || 'null'); } catch(e){ return null; } };
 function haRecord(){ const H = climb.ha, b = haBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), works: Math.max(b.works || 0, H.works) }; try { localStorage.setItem('bp:haBest', JSON.stringify(n)); } catch(e){} }
+// THE STRAITJACKET：綁著的時候只能往一個方向轉（一開始只能順時針，不能 180）。
+// 每次 spin 消行解開一條帶子（共 5 條）；全部解開＝ESCAPED：爬升加成 15m × 樓層，20 秒內三個方向都能轉，之後重新綁上、換另一個方向。
+const SJ_STRAPS = 5, SJ_BONUS = 15, SJ_FREE = 20000;
+const sjFree = () => climb && climb.sj && climb.elapsed < climb.sj.until;
+function sjSpin(res){
+  const J = climb.sj; if (!J || !res.spin || !res.cleared || sjFree()) return;
+  J.spins++; J.straps--;
+  if (J.straps > 0){ say(`STRAP UNBUCKLED · ${SJ_STRAPS - J.straps}/${SJ_STRAPS}`); return; }
+  const b = SJ_BONUS * floorOf(climb.alt).n; J.esc++; J.earned += b; giveBonus(b); J.until = climb.elapsed + SJ_FREE;
+  say(`ESCAPED · +${b} M`);
+  setTimeout(() => { if (climb && !climb.over) clearMsg = { lines: [{ text: 'ESCAPED', color: '#c9b6ff', size: 'lg' }, { text: `+${b} M · FREE FOR 20 SECONDS`, color: '#fff3c4', size: 'sm' }], t: performance.now() }; }, 0);
+}
+function sjPad(){                                                      // 觸控鍵：綁著時不能按的轉向鍵變暗
+  const J = climb && climb.sj, fr = sjFree(), k = J ? (fr ? 'f' : J.dir) : 'x'; if (sjPad.k === k) return; sjPad.k = k;
+  document.querySelectorAll('#simPad [data-sim="ccw"], #simPad [data-sim="cw"], #simPad [data-sim="flip"]').forEach(b => {
+    const d = { cw: 1, ccw: 3, flip: 2 }[b.dataset.sim]; b.classList.toggle('sjlock', !!J && !fr && d !== J.dir); }); }
+function sjTick(){
+  sjPad();
+  const J = climb.sj; if (!J || !J.until || climb.elapsed < J.until) return;
+  J.until = 0; J.straps = SJ_STRAPS; J.dir = J.dir === 1 ? 3 : 1; J.freeMs += SJ_FREE;
+  say(`STRAPPED BACK IN · ${J.dir === 1 ? 'CLOCKWISE' : 'COUNTER-CLOCKWISE'} ONLY`);
+  clearMsg = { lines: [{ text: 'STRAPPED IN', color: '#c9b6ff', size: 'lg' }, { text: (J.dir === 1 ? 'CLOCKWISE' : 'COUNTER-CLOCKWISE') + ' ONLY', color: '#fff3c4', size: 'sm' }], t: performance.now() };
+}
+const sjBest = () => { try { return JSON.parse(localStorage.getItem('bp:sjBest') || 'null'); } catch(e){ return null; } };
+function sjRecord(){ const J = climb.sj, b = sjBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), esc: Math.max(b.esc || 0, J.esc) }; try { localStorage.setItem('bp:sjBest', JSON.stringify(n)); } catch(e){} }
 const lcBest = () => { try { return JSON.parse(localStorage.getItem('bp:lcBest') || 'null'); } catch(e){ return null; } };
 function lcRecord(){ const L = climb.lc, b = lcBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), paid: Math.max(b.paid || 0, L.paid) }; try { localStorage.setItem('bp:lcBest', JSON.stringify(n)); } catch(e){} }
 // 官方 AwardLines：送出後離下一層剩 0–2m → 額外 +3m 推過去
@@ -15074,6 +15110,7 @@ function climbOnLock(res){
     }
     if (sunHas('voidc') && !res.spin){ atk = 0; b2b = -1; if (clearMsg) clearMsg.lines.unshift({ text:'VOID', color:'#ff6070', size:'sm' }); }   // REQUIEM F6：普通消行不送、不接 B2B
     if (climb.ha) haSpin(res);
+    if (climb.sj) sjSpin(res);
     if (climb.lc){ const p = lcPay(res); if (p > 0) say(climb.lc.debt > .05 ? `PAID ${p.toFixed(1)} M` : 'DEBT PAID OFF'); }
     if (climb.tc){ const m = [0, 1, 3, 5, 8][Math.min(4, res.cleared)]; b2b = -1; if (m){ addAlt(m); altGain(m); } }   // A TRUE CLASSIC：消 1／2／3／4 行直接爬 1／3／5／8 公尺；攻擊照 QP 的基本表（抵銷別人打來的垃圾、多的送出去），沒有 spin／combo／B2B 加成
     if (climb.kind === 'qp') passGate();
@@ -15406,6 +15443,7 @@ function climbTick(dt){
   if (!climb || climb.over) return;
   sirenTick(dt);
   windupTick(dt);
+  if (climb.sj) sjTick();
 
   if (climb.duo) duoTick(dt);
   if (climb.over) return;
@@ -16287,7 +16325,7 @@ function layoutDeck(){
 const CSTAR_FLIP = new Map();   // 剛翻成逆位、還沒播星星動畫的卡
 const CSTAR_IMG = ['data:image/webp;base64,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', 'data:image/webp;base64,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'];
 const COMBO_NAMES = {};   // 單張逆位一律用官方名（tetrio.js zenithMods *_reversed：THE TYRANT／THE EXILE／THE WARLOCK…），不另外取名
-const CB_CLS = ['cb', 'cb-lc', 'cb-ha', 'cb-swl', 'cb-sw', 'cb-dec', 'cb-div', 'cb-cls', 'cb-dlk', 'cb-esc', 'cb-gm', 'cb-stv', 'cb-con', 'cb-pro', 'cb-rat'];
+const CB_CLS = ['cb', 'cb-lc', 'cb-ha', 'cb-sj', 'cb-swl', 'cb-sw', 'cb-dec', 'cb-div', 'cb-cls', 'cb-dlk', 'cb-esc', 'cb-gm', 'cb-stv', 'cb-con', 'cb-pro', 'cb-rat'];
 let qpRevealCard = -1;            // 正在揭示的逆位卡（-1 = 顯示牌組）
 // 紅色多邊形背景：隨機五角形／六角形，各自延遲閃動
 function qprPolys(){
@@ -19845,6 +19883,11 @@ const MG_SECRET = [
     'Each masterpiece: +10 m × your floor number, then a new palette',
     'A palette always has at least two of I, J, L and T'] },
 ];
+MG_SECRET.push({ mods: ['messy', 'doublehole', 'allspin'], name: 'THE STRAITJACKET', from: 'THE ESCAPE ARTIST', fl: 'Get out, if you can.', cls: 'sj', rules: [
+  'Strapped in: you can only rotate one way (clockwise at first) and never 180',
+  'Each spin clear undoes one of 5 straps',
+  'Undo all 5 to ESCAPE: +15 m × your floor number and 20 seconds of free rotation',
+  'Then you are strapped back in, now only the other direction'] });
 const mgSecretHTML = () => `<p class="mg-help mg-sh">SECRET RUNS · PICK EXACTLY THESE MODS, THEN HOLD START FOR 1 SECOND</p>` + MG_SECRET.map(S => {
   const n = S.mods.length, arts = S.mods.map((m, k) => { const c = DECK.find(d => d.base === m), a = c ? mgArt(c, 1) : '';
     return `<span class="mg-sc" style="--a:${((k - (n - 1) / 2) * 12).toFixed(1)}deg;--x:${((k - (n - 1) / 2) * 13).toFixed(1)}%">${a ? `<img alt="" src="${a}" onerror="this.remove()">` : `<b>${c ? c.code : m}</b>`}</span>`; }).join('');
@@ -20786,6 +20829,7 @@ function qpStart(easy){
   qrOutOfLobby();
   if (TC_ARM.on && tcEligible()){ startClimb('qp', tcOpts()); say(tcName()); tcIntro();
     if (climb && climb.lc) qcSys('THE LONG CON: every metre you climb is doubled, and the extra is debt. Spin clears pay it back (10m a line, minis 5m). Enter a new floor still in debt and you lose 1.5x what you owe. The first NEXT piece is sometimes a fake (it flickers to the real one now and then). This run is recorded separately.');
+    if (climb && climb.sj) qcSys('THE STRAITJACKET: while strapped in you can only rotate one way (clockwise first, no 180). Each spin clear undoes a strap; undo all 5 to ESCAPE: +15m per floor number and 20 seconds of free rotation, then you are strapped back in the other direction. This run is recorded separately.');
     if (climb && climb.ha) qcSys('THE MAGNUM OPUS: you can only afford four kinds of pieces (your PALETTE). Spin-clear once with every piece on it (O is free) to finish a MASTERPIECE: +10m per floor number, then a new palette. This run is recorded separately.');
     return; }
   { const st = cardState(CHARIOT_CARD); if (st) easy = [0, 2, 3, 5, 10][st]; }   // THE CHARIOT（EASY）×2／THE IDIOT ×3／THE DISADVANTAGE ×5／AUTOPILOT ×10
@@ -20804,16 +20848,19 @@ const tcEligible0 = () => pickedMods.size === 2 && pickedMods.has('nohold') && p
 const LC_MODS = ['volatile', 'allspin', 'expert'];
 const lcEligible = () => pickedMods.size === 3 && LC_MODS.every(m => pickedMods.has(m));
 const HA_MODS = ['nohold', 'allspin'];
+const SJ_MODS = ['messy', 'doublehole', 'allspin'];
+const sjEligible = () => pickedMods.size === 3 && SJ_MODS.every(m => pickedMods.has(m));
 const haEligible = () => pickedMods.size === 2 && HA_MODS.every(m => pickedMods.has(m));
-const tcKindNow = () => tcEligible0() ? 'tc' : lcEligible() ? 'lc' : haEligible() ? 'ha' : '';
+const tcKindNow = () => tcEligible0() ? 'tc' : lcEligible() ? 'lc' : haEligible() ? 'ha' : sjEligible() ? 'sj' : '';
 const tcEligible = () => TC_ARM.on ? tcKindNow() === TC_ARM.kind : !!tcKindNow();          // 已經開著：卡組還是同一套才算
 const LC_SP = () => ({ els: tcCards(LC_MODS), name: 'THE LONG CON', fl: 'Everyone gets paid. For a while.' + (lcBest() ? ` · BEST ${Math.floor(lcBest().alt || 0)}M` : ''), cls: 'cb-lc', arm: true });
 const HA_SP = () => ({ els: tcCards(HA_MODS), name: 'THE MAGNUM OPUS', fl: 'Four colours are all you can afford.' + (haBest() ? ` · BEST ${Math.floor(haBest().alt || 0)}M` : ''), cls: 'cb-ha', arm: true });
-const tcName = () => TC_ARM.kind === 'lc' ? 'THE LONG CON' : TC_ARM.kind === 'ha' ? 'THE MAGNUM OPUS' : 'A TRUE CLASSIC';
-const tcSp = () => TC_ARM.kind === 'lc' ? LC_SP() : TC_ARM.kind === 'ha' ? HA_SP() : undefined;
-const tcOpts = () => TC_ARM.kind === 'lc' ? { longcon: true } : TC_ARM.kind === 'ha' ? { hunger: true } : { classic: true };
+const SJ_SP = () => ({ els: tcCards(SJ_MODS), name: 'THE STRAITJACKET', fl: 'Get out, if you can.' + (sjBest() ? ` · BEST ${Math.floor(sjBest().alt || 0)}M` : ''), cls: 'cb-sj', arm: true });
+const tcName = () => TC_ARM.kind === 'lc' ? 'THE LONG CON' : TC_ARM.kind === 'ha' ? 'THE MAGNUM OPUS' : TC_ARM.kind === 'sj' ? 'THE STRAITJACKET' : 'A TRUE CLASSIC';
+const tcSp = () => TC_ARM.kind === 'lc' ? LC_SP() : TC_ARM.kind === 'ha' ? HA_SP() : TC_ARM.kind === 'sj' ? SJ_SP() : undefined;
+const tcOpts = () => TC_ARM.kind === 'lc' ? { longcon: true } : TC_ARM.kind === 'ha' ? { hunger: true } : TC_ARM.kind === 'sj' ? { jacket: true } : { classic: true };
 // 進階模式開局時盤面中間的大字
-function tcIntro(){ const L = climb && climb.lc ? ['THE LONG CON', '#ffd36a', 'CLIMB ×2 · PAY YOUR DEBT WITH SPINS', 'DO NOT TRUST THE NEXT PIECE'] : climb && climb.ha ? ['THE MAGNUM OPUS', '#efe6d2', 'PALETTE ' + climb.ha.pal.join(' '), 'SPIN-CLEAR WITH EACH PIECE FOR A MASTERPIECE'] : null; if (!L) return;
+function tcIntro(){ const L = climb && climb.lc ? ['THE LONG CON', '#ffd36a', 'CLIMB ×2 · PAY YOUR DEBT WITH SPINS', 'DO NOT TRUST THE NEXT PIECE'] : climb && climb.sj ? ['THE STRAITJACKET', '#c9b6ff', 'CLOCKWISE ONLY · NO 180', 'SPIN-CLEAR 5 TIMES TO ESCAPE'] : climb && climb.ha ? ['THE MAGNUM OPUS', '#efe6d2', 'PALETTE ' + climb.ha.pal.join(' '), 'SPIN-CLEAR WITH EACH PIECE FOR A MASTERPIECE'] : null; if (!L) return;
   setTimeout(() => { if (climb && !climb.over) clearMsg = { lines: [{ text: L[0], color: L[1], size: 'lg' }, { text: L[2], color: '#fff3c4', size: 'sm' }, { text: L[3], color: '#fff3c4', size: 'sm' }], t: performance.now() }; }, 300); }
 const tcBest = () => { try { return JSON.parse(localStorage.getItem('bp:tcBest') || 'null'); } catch(e){ return null; } };
 function tcRecord(){
@@ -20881,7 +20928,7 @@ function tcArm(on){
   else { tcRevealHide(); sfxEv('cardsel', 'card_select'); }
   tcStartLabel();
 }
-function tcStartLabel(){ const sb = $('modStart'); if (!sb) return; sb.classList.toggle('tc', TC_ARM.on); sb.classList.toggle('lc', TC_ARM.on && TC_ARM.kind === 'lc'); sb.classList.toggle('ha', TC_ARM.on && TC_ARM.kind === 'ha'); const q = $('qpCombo'); if (q && TC_ARM.on) q.textContent = '"' + tcName() + '"'; }
+function tcStartLabel(){ const sb = $('modStart'); if (!sb) return; sb.classList.toggle('tc', TC_ARM.on); sb.classList.toggle('lc', TC_ARM.on && TC_ARM.kind === 'lc'); sb.classList.toggle('ha', TC_ARM.on && TC_ARM.kind === 'ha'); sb.classList.toggle('sj', TC_ARM.on && TC_ARM.kind === 'sj'); const q = $('qpCombo'); if (q && TC_ARM.on) q.textContent = '"' + tcName() + '"'; }
 const tcBlocked = () => document.body.classList.contains('qpres') || document.body.classList.contains('qpinres') || document.body.classList.contains('qpg') || document.body.classList.contains('game') || screen !== 'modsel' || (typeof QR !== 'undefined' && QR.inline);   // 結算頁／對戰中不開揭示（狀態留著，AGAIN 一樣是 classic）
 // renderModSel／切頁之後：卡組不再是 NO HOLD＋GRAVITY 就自動取消；還在的話把揭示畫面補回來
 function tcSync(){
@@ -20991,6 +21038,10 @@ function qpShowResult(reason, info){
   $('qrFl').innerHTML = `<s>F</s>${fl.n}`; $('qrFlSub').textContent = fl.name;
   $('qrCsp').innerHTML = `<s>CSP</s>${c.cspPeak || c.csp || 1}`;
   $('qrCspSub').textContent = `${clockText(c.elapsed)} · ${(teamPieces() / Math.max(c.elapsed / 1000, .001)).toFixed(2)} PPS`;
+  if (c.sj){ const b = sjBest() || {}, J = c.sj;                           // THE STRAITJACKET：成績另外記
+    $('qrWkL').textContent = 'THE STRAITJACKET · ESCAPES'; $('qrWk').innerHTML = String(J.esc);
+    sub.classList.toggle('pb', c.alt > 0 && c.alt >= (b.alt || 0));
+    sub.textContent = `${J.spins} STRAPS UNDONE · +${J.earned}M EARNED · BEST ${Math.floor(b.alt || 0)}M`; }
   if (c.ha){ const b = haBest() || {}, H = c.ha;                           // THE MAGNUM OPUS：成績另外記
     $('qrWkL').textContent = 'THE MAGNUM OPUS · MASTERPIECES'; $('qrWk').innerHTML = String(H.works);
     sub.classList.toggle('pb', c.alt > 0 && c.alt >= (b.alt || 0));
