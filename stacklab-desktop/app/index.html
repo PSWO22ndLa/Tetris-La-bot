@@ -6309,11 +6309,13 @@ function drawBadgeGrid(ctx, mods, R, cell, img, kind, duoF, bottom){
     const d = DECK_ALL.find(c => c.base === id || c.rev === id); if (!d || list.some(e => e.d === d)) continue;
     list.push({ d, st: mods.has(d.rev) ? 2 : 1 });
   }
+  const tc4 = typeof climb !== 'undefined' && climb && climb.tc && list.length === 2;       // A TRUE CLASSIC：四對 GRAVITY＋NO HOLD
+  if (tc4){ const g = list.find(e => e.d.base === 'gravity'), n = list.find(e => e.d.base === 'nohold'); if (g && n){ list.length = 0; for (let i = 0; i < 4; i++) list.push(g, n); } }
   // 實機 Duo：徽章在盤面外框下方的外側角（你：左下；隊友：右下），橫著排
   // 官方 zenithmods（tetrio.js）：固定順序 expert, duo, doublehole, volatile, gravity, nohold, messy, invisible, allspin；
   // 第 e 個放在 x＝70·⌊e/2⌋、y＝[0,140,70,210][e%4]（四列斜格、往右長），每個 127 單位、全部同一個大小。本站自己的卡（活動／FLIPSIDE／ABYSS）接在後面
   { const OFF = ['expert', 'duo', 'doublehole', 'volatile', 'gravity', 'nohold', 'messy', 'invisible', 'allspin'], rk = e => { const i = OFF.indexOf(e.d.base); return i < 0 || e.d.ev ? 99 : i; };
-    list.sort((a, b) => rk(a) - rk(b)); }
+    if (!tc4) list.sort((a, b) => rk(a) - rk(b)); }
   const rows = 2;
   // 可視行數少（Last Stand 只剩 10–14 行）時盤面變矮，徽章會超出畫布底 → 等比例縮小塞得下
   const room = bottom - (R.next.y + R.next.h);
@@ -20842,7 +20844,7 @@ function qpShowResult(reason, info){
     }
   }
   { const ms = isExpert() ? mods.filter(m => m !== 'expert') : mods;
-    const mf = ms.length ? modResultHTML(ms) : '';                   // 正位官方 mod 用黑白圖示，逆位／活動卡維持彩色
+    const mf = ms.length ? modResultHTML(c.tc ? Array(4).fill(['gravity', 'nohold']).flat() : ms) : '';                   // 正位官方 mod 用黑白圖示，逆位／活動卡維持彩色
     $('qrModl').innerHTML = mf || ms.map(m => { const d = DECK_ALL.find(x => x.base === m || x.rev === m); return d ? `<b class="mflat txt" title="${m.toUpperCase()}">${d.icon}</b>` : ''; }).join(''); }
   $('qrWk').innerHTML = `<s>№</s>${info.weekRank}`;
   const sub = $('qrWkSub'); sub.classList.toggle('pb', info.pb);
