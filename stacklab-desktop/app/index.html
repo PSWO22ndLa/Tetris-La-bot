@@ -6310,7 +6310,7 @@ function drawBadgeGrid(ctx, mods, R, cell, img, kind, duoF, bottom){
     list.push({ d, st: mods.has(d.rev) ? 2 : 1 });
   }
   const tc4 = typeof climb !== 'undefined' && climb && climb.tc && list.length === 2;       // A TRUE CLASSIC：四對 GRAVITY＋NO HOLD
-  if (tc4){ const g = list.find(e => e.d.base === 'gravity'), n = list.find(e => e.d.base === 'nohold'); if (g && n){ list.length = 0; for (let i = 0; i < 4; i++) list.push(g, n); } }
+  if (tc4){ const g = list.find(e => e.d.base === 'gravity'), n = list.find(e => e.d.base === 'nohold'); if (g && n){ list.length = 0; for (let i = 0; i < 2; i++) list.push(g, g, n, n); } }   // 斜格的列序是 0,2,1,3 → 這樣排出來每一列交替，斜向相鄰的一定是另一種
   // 實機 Duo：徽章在盤面外框下方的外側角（你：左下；隊友：右下），橫著排
   // 官方 zenithmods（tetrio.js）：固定順序 expert, duo, doublehole, volatile, gravity, nohold, messy, invisible, allspin；
   // 第 e 個放在 x＝70·⌊e/2⌋、y＝[0,140,70,210][e%4]（四列斜格、往右長），每個 127 單位、全部同一個大小。本站自己的卡（活動／FLIPSIDE／ABYSS）接在後面
