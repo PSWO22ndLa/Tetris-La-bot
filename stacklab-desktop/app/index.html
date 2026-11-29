@@ -3451,6 +3451,16 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   #modGrid, #modGrid *{ -webkit-tap-highlight-color:transparent; }
   .mg-help{ overflow-wrap:anywhere; padding:0 16px; }
   .mg-list{ padding:0 16px 24px 4px; }   /* 右邊留出捲軸／頁緣，手機上文字不會被切 */
+  /* 隱藏進階模式：幾張正位卡扇形疊在一起（跟揭示畫面一樣），不能點 */
+  .mg-sh{ margin-top:18px; color:#e8c9a0; }
+  .mg-stack{ flex:0 0 auto; width:min(26vw, 118px); aspect-ratio:13.2/18; position:relative; }
+  .mg-stack .mg-sc{ position:absolute; inset:0; transform:translateX(var(--x)) rotate(var(--a)) scale(.74); transform-origin:50% 100%; }
+  .mg-stack .mg-sc img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 6px 8px rgba(0,0,0,.55)); }
+  .mg-stack .mg-sc b{ position:absolute; inset:0; display:grid; place-items:center; font:700 18px var(--t-font); color:#fff; background:#3a2a30; }
+  .mg-sec.tc .mg-sc img{ filter:sepia(.8) saturate(1.3) brightness(.95) drop-shadow(0 6px 8px rgba(0,0,0,.55)); }
+  .mg-sec.lc .mg-sc img{ filter:sepia(.75) saturate(1.5) hue-rotate(8deg) drop-shadow(0 6px 8px rgba(0,0,0,.55)); }
+  .mg-sec.ha .mg-sc img{ filter:grayscale(.85) sepia(.3) contrast(1.15) drop-shadow(0 6px 8px rgba(0,0,0,.55)); }
+  .mg-sec.tc .mg-name{ color:#e8c9a0; } .mg-sec.lc .mg-name{ color:#e6c453; } .mg-sec.ha .mg-name{ color:#efe6d2; }
   .mg-row{ box-sizing:border-box; max-width:100%; min-width:0; display:flex; gap:16px; align-items:flex-start; padding:14px 4px 16px; border-bottom:1px solid rgba(255,255,255,.07); }   /* 不要框：卡跟文字直接放 */
   /* 卡片：跟牌組 .tcard.ozm 一樣——官方卡圖、13.2:18、只有陰影、沒有發光外框；逆位轉 180°、FLIPSIDE／ABYSS 換卡面濾鏡（跟牌組一樣不轉） */
   .mg-card{ flex:0 0 auto; width:min(26vw, 118px); aspect-ratio:13.2/18; padding:0; border:0; background:none; cursor:pointer; position:relative; box-shadow:none; outline:none;
@@ -4871,8 +4881,11 @@ function opCanvas(L){
 const opHex = (r, g, b) => '#' + [r, g, b].map(v => Math.min(255, Math.max(0, Math.round(v / 8) * 8)).toString(16).padStart(2, '0')).join('');
 function opDraw(L, arr){
   const c = opCanvas(L); if (!c) return;
-  const r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  const nowT = performance.now();                                      // 量大小會強制整頁重排：每格量兩次（B／F）是操作頓的來源之一 → 0.4 秒量一次，視窗變了馬上重量
+  if (!c._r || nowT - c._rT > 400 || c._rW !== innerWidth || c._rH !== innerHeight){ const q = c.getBoundingClientRect(); c._r = { width: q.width, height: q.height }; c._rT = nowT; c._rW = innerWidth; c._rH = innerHeight; }
+  const r = c._r, dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
   if (c.width !== w || c.height !== h){ c.width = w; c.height = h; }
+  if (!arr.length && !(L === 'F' && OP_BEAMS.length)){ if (c._clean) return; c._clean = true; } else c._clean = false;   // 沒有粒子：清一次就好，不用每格清整張
   const X = c.getContext('2d'); X.setTransform(1, 0, 0, 1, 0, 0); X.clearRect(0, 0, w, h);
   X.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (const P of arr){
@@ -15545,19 +15558,18 @@ function tlScoreSync(){
 }
 function syncUI(){
   tlScoreSync();
-  document.querySelectorAll('.sw[data-colour]').forEach(b =>
-    b.setAttribute('aria-pressed', String(+b.dataset.colour === colour)));
-  document.querySelectorAll('[data-tool]').forEach(b =>
-    b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
-  document.querySelectorAll('[data-piece]').forEach(b =>
-    b.setAttribute('aria-pressed', String(b.dataset.piece === piece.type)));
+  // 值沒變就不寫：遊戲中 syncUI 一秒會被叫好幾次，每次重寫幾十個按鈕的屬性＝每次整頁重算樣式（操作頓）
+  const ap = (b, v) => { v = String(v); if (b.getAttribute('aria-pressed') !== v) b.setAttribute('aria-pressed', v); }, tx = (e, v) => { if (e && e.textContent !== v) e.textContent = v; };
+  document.querySelectorAll('.sw[data-colour]').forEach(b => ap(b, +b.dataset.colour === colour));
+  document.querySelectorAll('[data-tool]').forEach(b => ap(b, b.dataset.tool === tool));
+  document.querySelectorAll('[data-piece]').forEach(b => ap(b, b.dataset.piece === piece.type));
   $('pieceBar').classList.toggle('hidden', tool !== 'piece');
   $('selBar').classList.toggle('hidden', tool !== 'select');
-  $('rotLabel').textContent = `R${piece.rot}`;
-  $('frameLabel').textContent = `Frame ${fi+1}/${frames.length}`;
-  $('previewClear').setAttribute('aria-pressed', String(showPreview));
-  $('gridToggle').setAttribute('aria-pressed', String(showGrid));
-  $('simMode').setAttribute('aria-pressed', String(mode === 'sim'));
+  tx($('rotLabel'), `R${piece.rot}`);
+  tx($('frameLabel'), `Frame ${fi+1}/${frames.length}`);
+  ap($('previewClear'), showPreview);
+  ap($('gridToggle'), showGrid);
+  ap($('simMode'), mode === 'sim');
   const game = inGame();
   const wasGame = document.body.classList.contains('game');
   document.body.classList.toggle('game', game);
@@ -15570,7 +15582,7 @@ function syncUI(){
     const k = climb.kind;
     const SUB = { '40l':'40 LINES', blitz:'BLITZ', zen:'ZEN', tut:'TUTORIAL' };
     document.querySelector('header h1').textContent = k === 'league' ? 'TETRA LEAGUE' : k === 'practice' ? SUB[climb.sub] : climb.custom ? 'CUSTOM' : 'QUICK PLAY';
-    $('gameTitle').textContent = k === 'league' ? `Tetra League · FT${climb.opts.ft || 3}` : k === 'practice' ? SUB[climb.sub] : climb.custom ? 'Custom' : 'Quick Play';
+    tx($('gameTitle'), String(k === 'league' ? `Tetra League · FT${climb.opts.ft || 3}` : k === 'practice' ? SUB[climb.sub] : climb.custom ? 'Custom' : 'Quick Play'));
   }
   $('runRestart').classList.toggle('hidden', !!(game && climb.custom && !climb.custom.retry));
   document.body.classList.toggle('tut', !!(game && climb.tut));
@@ -15583,21 +15595,21 @@ function syncUI(){
     else if (!on && zp.classList.contains('zside')){ zp.classList.remove('zside', 'open'); zp.classList.add('hidden'); }
     else if (!on) zp.classList.add('hidden'); }
   $('simEditBtn').classList.toggle('hidden', mode !== 'sim' || game);
-  $('simEditBtn').setAttribute('aria-pressed', String(simEdit));
-  $('simEditBtn').textContent = simEdit ? '▶ Resume sim' : '✎ Edit board';
+  ap($('simEditBtn'), simEdit);
+  tx($('simEditBtn'), String(simEdit ? '▶ Resume sim' : '✎ Edit board'));
   $('simCtl').classList.toggle('hidden', mode !== 'sim');
   $('simPad').classList.toggle('hidden', mode !== 'sim');
-  $('dasF').textContent = ((+$('das').value||0)/(1000/60)).toFixed(1) + 'F';
-  $('arrF').textContent = ((+$('arr').value||0)/(1000/60)).toFixed(1) + 'F';
-  $('simInfo').textContent = (active ? `${active.type} R${active.rot}` : 'No active piece')
-    + (rec ? ` · ● REC ${rec.frames.length}/${rec.limit}` : '');
+  tx($('dasF'), String(((+$('das').value||0)/(1000/60)).toFixed(1) + 'F'));
+  tx($('arrF'), String(((+$('arr').value||0)/(1000/60)).toFixed(1) + 'F'));
+  tx($('simInfo'), String((active ? `${active.type} R${active.rot}` : 'No active piece')
+    + (rec ? ` · ● REC ${rec.frames.length}/${rec.limit}` : '')));
   for (const id of ['recBtn','recBtn2']){
-    $(id).textContent = rec ? '■ Stop & export' : (id === 'recBtn' ? '● Rec' : '● Rec play');
-    $(id).setAttribute('aria-pressed', String(!!rec));
+    tx($(id), String(rec ? '■ Stop & export' : (id === 'recBtn' ? '● Rec' : '● Rec play')));
+    ap($(id), !!rec);
   }
   $('recBtn2').disabled = mode !== 'sim';
   const ci = $('clearInfo');
-  ci.textContent = lastClear || '';
+  tx(ci, String(lastClear || ''));
   ci.style.color = /Perfect|B2B|Spin/.test(lastClear) ? '#f7d33e' : 'var(--dim)';
   $('fDel').disabled = frames.length < 2;
   for (const id of ['selCopy','selCut','selRot','selFlipH','selFlipV','selDel']) $(id).disabled = !sel;
@@ -15627,8 +15639,7 @@ function setTab(t){ if (inGame()) return; tab = t; syncSimEditWithTab(); draw();
 function applyTabs(){
   document.querySelectorAll('[data-group]').forEach(el =>
     el.classList.toggle('tabhidden', el.dataset.group !== tab));
-  document.querySelectorAll('[data-tab]').forEach(b =>
-    b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
+  document.querySelectorAll('[data-tab]').forEach(b => { const v = String(b.dataset.tab === tab); if (b.getAttribute('aria-pressed') !== v) b.setAttribute('aria-pressed', v); });
 }
 function setTool(t){ if (inGame()) return; tool = t; tab = 'draw'; syncSimEditWithTab(); if (t !== 'piece') hover = null; draw(); }
 
@@ -16809,7 +16820,9 @@ function drawCover(x, im, w, h, n){
 function qpBg(dt){
   const cv = document.getElementById('qpbg'); if (!cv) return;
   const on = dt > 0 && climb && climb.kind === 'qp' && !(climb.custom && !climb.custom.tower) && stage.dataset.bgkey === 'zcscroll';
-  const r = cv.getBoundingClientRect(), dpr = gfxDpr(r.width * r.height, 2);   // 塔背景只在捲動時重畫：高 DPI 用 2 倍（1 倍在手機上糊）
+  const nowT = performance.now();                                     // 量大小會強制重排 → 0.4 秒量一次，視窗變了馬上重量
+  if (!cv._r || nowT - cv._rT > 400 || cv._rW !== innerWidth || cv._rH !== innerHeight){ const q = cv.getBoundingClientRect(); cv._r = { width: q.width, height: q.height }; cv._rT = nowT; cv._rW = innerWidth; cv._rH = innerHeight; }
+  const r = cv._r, dpr = gfxDpr(r.width * r.height, 2);   // 塔背景只在捲動時重畫：高 DPI 用 2 倍（1 倍在手機上糊）
   const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
   if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; QPB.key = null; }
   const x = cv.getContext('2d');
@@ -17493,18 +17506,19 @@ const sbRank = p => p.self ? (climb && climb.csp) || 1 : Math.max(1, Math.min(11
    - 名次在底圖左外側、名字 18px、分數 21px 靠右、最右邊是爬速等級徽章、mod 圖示在分數左邊 */
 function qplRenderLb(force){
   const ol = $('qlList'); if (!ol) return;
-  const now = performance.now(), det = uiDetail(), per = [99999, 120, 0][det];
-  if (!force && now - QPL.lbT < per) return;
+  const now = performance.now(), det = uiDetail(), per = [99999, 120, document.body.classList.contains('qpg') && climb && !climb.over ? 33 : 0][det];   // 自己在打：排行榜 30fps 就好，省下來的給操作
+  if ((!force || force === 'anim') && now - QPL.lbT < per){ if (force === 'anim' && !QPL.lbAnim) QPL.lbAnim = requestAnimationFrame(() => { QPL.lbAnim = 0; qplRenderLb('anim'); }); return; }
   const dt = QPL.lbT ? Math.min(6, (now - QPL.lbT) / 16.67) : 1; QPL.lbT = now;
   const snap = det < 2 || force === 'snap';
-  $('qlCount').textContent = String(QPL.count);
+  if (QPL.lbCnt !== QPL.count){ QPL.lbCnt = QPL.count; $('qlCount').textContent = String(QPL.count); }   // 每一格都寫 DOM／量版面會讓整頁每格重排（操作會頓）→ 只在有變的時候寫
   scoresideLoad();
   const inQ = document.body.classList.contains('qpg') && climb && climb.kind === 'qp';
   const me = QPL.spec && QPL.spec.p;
   if (inQ){ const R = QPL.meRow || (QPL.meRow = { self: true }); R.name = profName() + (climb.duo ? ' & ' + String(climb.duo.name || 'LA BOT').toUpperCase() : ''); R.alt = climb.alt; R.mods = climb.mods ? [...climb.mods] : []; }
   const list = QPL.players.concat(inQ ? [QPL.meRow] : []).sort((a, b) => b.alt - a.alt);
   const focus = inQ ? QPL.meRow : me || null, fi = focus ? list.indexOf(focus) : -1;
-  const RH = 35, H = ol.clientHeight || 600, rows = H / RH, N = list.length;
+  if (!QPL.lbH || now - (QPL.lbHT || 0) > 500 || force === 'snap'){ QPL.lbH = ol.clientHeight || 600; QPL.lbHT = now; }   // 高度半秒量一次就好（每格量＝每格強制重排）
+  const RH = 35, H = QPL.lbH, rows = H / RH, N = list.length;
   const topPad = 0, botPad = 0, I = Math.ceil(rows * .75), win = Math.ceil(rows * .4);
   const stickyAmt = Math.round(Math.min(10, Math.max(3, 3 + (rows - 22) / 3)));
   if (QPL.lbFocused === undefined) QPL.lbFocused = true;
@@ -17542,8 +17556,9 @@ function qplRenderLb(force){
       b.textContent = !n2 ? (L > 12 ? n1.toLowerCase() : n1.toUpperCase()) : two ? `${n1.toUpperCase()} &\n${n2.toUpperCase()}` : L > 10 ? `${n1.toLowerCase()} & ${n2.toLowerCase()}` : `${n1.toUpperCase()} & ${n2.toUpperCase()}`;
       b.classList.toggle('two', two); }
     const sc = sbScore(p.alt), mk = (p.mods || []).join() + '|' + SCORESIDE.st;
-    if (K.sc !== sc || K.mk !== mk){ K.sc = sc; K.mk = mk; li.children[2].innerHTML = sbModsHTML(p.mods) + `<s>${sc}</s>`; K.mi = -1; }
-    { const ims = li.children[2].querySelectorAll('em.many img:not(.ov)'); if (ims.length){ const j = Math.floor(now / 1500) % ims.length; if (K.mi !== j){ K.mi = j; ims.forEach((m, q) => m.classList.toggle('on', q === j)); } } }
+    if (K.mk !== mk){ K.mk = mk; K.sc = sc; li.children[2].innerHTML = sbModsHTML(p.mods) + `<s>${sc}</s>`; K.mi = -1; K.sEl = li.children[2].lastElementChild; K.ims = li.children[2].querySelectorAll('em.many img:not(.ov)'); }
+    else if (K.sc !== sc && (foc || now - (K.scT || 0) > 180)){ K.sc = sc; K.scT = now; K.sEl.innerHTML = sc; }   // 分數只換那個數字（以前連 mod 圖示整段重建，幾十列每格都在重建）；別人的分數一秒更新 5 次就夠
+    { const ims = K.ims; if (ims && ims.length){ const j = Math.floor(now / 1500) % ims.length; if (K.mi !== j){ K.mi = j; ims.forEach((m, q) => m.classList.toggle('on', q === j)); } } }
     const rk = Math.floor(sbRank(p));
     if (K.rk !== rk){ K.rk = rk; const u = li.children[3]; u.className = rk >= 2 ? 'r' + Math.min(11, rk) : 'none';
       u.style.backgroundImage = SCORESIDE.st === 2 && rk >= 2 ? `url("${SCORESIDE.ranks[Math.min(9, rk - 2)]}")` : ''; }
@@ -17556,12 +17571,12 @@ function qplRenderLb(force){
       off = li._ii < .67 * I ? 0 : (Math.abs(li._ii - pos) / 2) ** 2 / (I / 15) * 2 * .5;
     }
     if (li._in){ const k = Math.min(1, (now - li._in) / 500), e = 1 - Math.pow(1 - k, 3); off += 300 * (1 - e); if (k >= 1) li._in = 0; }   // 官方：新列從右邊滑進來（0.5s）
-    li.style.transform = `translate3d(${off.toFixed(1)}px,${(H / 2 + y - 19).toFixed(1)}px,0)`;
-    li.style.opacity = al.toFixed(2); li.style.zIndex = sk || foc ? 2 : 1;
+    const tf = `translate3d(${off.toFixed(1)}px,${(H / 2 + y - 19).toFixed(1)}px,0)`, op = al.toFixed(2), zi = sk || foc ? 2 : 1;
+    if (K.tf !== tf){ K.tf = tf; li.style.transform = tf; } if (K.op !== op){ K.op = op; li.style.opacity = op; } if (K.zi !== zi){ K.zi = zi; li.style.zIndex = zi; }
   }
   for (const [p, li] of els) if (!seen.has(p)){ li.remove(); els.delete(p); }
   if (!snap && (Math.abs(pos - QPL.lbPosT) > .01 || [...els.values()].some(li => li._in || Math.abs(li._ii - list.indexOf(li._p)) > .02)) && !QPL.lbAnim){
-    QPL.lbAnim = requestAnimationFrame(() => { QPL.lbAnim = 0; qplRenderLb(true); }); }
+    QPL.lbAnim = requestAnimationFrame(() => { QPL.lbAnim = 0; qplRenderLb('anim'); }); }
 }
 /* ---- 小盤面：簡單 AI 一直放方塊（El-Tetris 評分），頂死就換下一個人 ---- */
 function qplGhost(){
@@ -19808,6 +19823,35 @@ const MG_RULES = {
   judgement: ['Every piece is checked against the fewest key presses needed to place it (finesse)', 'Each finesse fault sends you 1 garbage line (up to 2 per piece)', 'Soft-dropped pieces are not judged', 'Only the standard 7 pieces on a 10-wide board are judged'],
   duo:       ['Climb with a partner (La bot): shared altitude, each of you sends half', 'When one of you tops out, the other can revive them by finishing a task', 'Type /add labot in the chat to bring a partner'],
 };
+// 隱藏的進階模式（本站自創）：選到那組 mod、長按 START 1 秒
+const MG_SECRET = [
+  { mods: ['nohold', 'gravity'], name: 'A TRUE CLASSIC', from: 'A MODERN CLASSIC', fl: 'This is how it was.', cls: 'tc', rules: [
+    '1989 NES rules: no HOLD, one NEXT piece, no hard drop and no ghost piece',
+    'NRS rotation with no wall kicks; rotate left or right only (no 180)',
+    'Pieces are fully random (a repeat is rerolled once)',
+    'No lock delay; DAS is 16 frames, then one cell every 6 frames; soft drop is one cell every 2 frames',
+    'Speed goes up one level every 10 lines (level 29: one cell per frame)',
+    'Score 40 / 100 / 300 / 1200 × (level + 1); no spins, combos, B2B or All Clears',
+    'You climb 1 / 3 / 5 / 8 m for a Single / Double / Triple / Tetris; garbage still arrives',
+    'The hard drop key soft-drops instead'] },
+  { mods: ['volatile', 'allspin', 'expert'], name: 'THE LONG CON', from: 'THE CON ARTIST', fl: 'Everyone gets paid. For a while.', cls: 'lc', rules: [
+    'Every metre you climb is doubled, and the extra half is booked as DEBT',
+    'Spin clears pay it back: 10 m a line, 5 m for a mini; overpay up to 30 m as CREDIT',
+    'Enter a new floor still in debt: MARGIN CALL, you lose 1.5× what you owe (you can fall back a floor)',
+    'The first NEXT piece is sometimes a fake; it flickers to the real piece now and then (at most once every 7 pieces)'] },
+  { mods: ['nohold', 'allspin'], name: 'THE MAGNUM OPUS', from: 'THE STARVING ARTIST', fl: 'Four colours are all you can afford.', cls: 'ha', rules: [
+    'Pieces come from a PALETTE of only four kinds; the other three never appear',
+    'Spin-clear once with every piece on the palette (O is free) to finish a MASTERPIECE',
+    'Each masterpiece: +10 m × your floor number, then a new palette',
+    'A palette always has at least two of I, J, L and T'] },
+];
+const mgSecretHTML = () => `<p class="mg-help mg-sh">SECRET RUNS · PICK EXACTLY THESE MODS, THEN HOLD START FOR 1 SECOND</p>` + MG_SECRET.map(S => {
+  const n = S.mods.length, arts = S.mods.map((m, k) => { const c = DECK.find(d => d.base === m), a = c ? mgArt(c, 1) : '';
+    return `<span class="mg-sc" style="--a:${((k - (n - 1) / 2) * 12).toFixed(1)}deg;--x:${((k - (n - 1) / 2) * 13).toFixed(1)}%">${a ? `<img alt="" src="${a}" onerror="this.remove()">` : `<b>${c ? c.code : m}</b>`}</span>`; }).join('');
+  const rules = S.rules.concat([`Picks: ${S.mods.map(m => (modById(m) || {}).name || m.toUpperCase()).join(' + ')}, nothing else`, 'Recorded separately from normal Quick Play (no PB, stats or achievements)']);
+  return `<div class="mg-row mg-sec ${S.cls}"><div class="mg-stack">${arts}</div>
+    <div class="mg-txt"><small class="mg-tag">SECRET RUN · ADVANCED ${S.from}</small><b class="mg-name">${S.name}</b><q>${S.fl}</q>
+      <ul>${rules.map(r => `<li>${r}</li>`).join('')}</ul></div></div>`; }).join('');
 const MG_ORDER = [...DECK, SUN_CARD, JUDGE_CARD, WORLD_CARD, CHARIOT_CARD, ...EV_DECK];
 const MG_ST = {};                                   // 每張卡目前翻到哪一階（1 正位、2 逆位、3 FLIPSIDE、4 ABYSS）
 const mgTiers = c => [1, ...(c.rev ? [2] : []), ...(c.rev && !c.noFlip && FLIP_NAMES[c.rev] ? [3] : []), ...(c.rev && !c.noFlip && AB_NAMES[c.rev] ? [4] : [])];
@@ -19852,7 +19896,7 @@ function mgFlipSfx(c, ns){
   } catch(e){}
 }
 function renderModGuide(el){
-  el.innerHTML = `<p class="mg-help">TAP A CARD TO FLIP IT · UPRIGHT → REVERSED → FLIPSIDE → ABYSS</p><div class="mg-list">${MG_ORDER.map(mgCardHTML).join('')}</div>`;
+  el.innerHTML = `<p class="mg-help">TAP A CARD TO FLIP IT · UPRIGHT → REVERSED → FLIPSIDE → ABYSS</p><div class="mg-list">${MG_ORDER.map(mgCardHTML).join('')}${mgSecretHTML()}</div>`;
   el.onclick = e => {                                                      // 事件委派
     const card = e.target.closest('.mg-card'); if (!card) return; card.blur();
     const row = card.closest('.mg-row'), i = +row.dataset.i, c = MG_ORDER[i], T = mgTiers(c); if (T.length < 2) return;
