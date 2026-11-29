@@ -14238,11 +14238,12 @@ function addAlt(d, passive){
 const LC_PAY = 10, LC_PAY_MINI = 5, LC_RATE = 1.5, LC_CREDIT = 30;   // 可以多還：多的記成預付（最多 30m），不然每爬一步都會再欠一點，永遠結不清
 function lcCollect(){
   const L = climb.lc; if (!L) return;
-  if (!(L.debt > .05)){ L.clean++; say('DEBT CLEARED'); return; }
+  const big = (a, b, col) => setTimeout(() => { if (climb && !climb.over) clearMsg = { lines: [{ text: a, color: col, size: 'lg' }, { text: b, color: '#fff3c4', size: 'sm' }], t: performance.now() }; }, 0);   // 盤面正中間的大字（等這一手的訊息寫完再蓋上去）
+  if (!(L.debt > .05)){ L.clean++; say('DEBT CLEARED'); big('DEBT CLEARED', L.debt < -.05 ? `CREDIT ${(-L.debt).toFixed(1)} M` : 'PAID IN FULL', '#8fe0a8'); return; }
   const loss = L.debt * LC_RATE, f0 = floorOf(climb.alt).n; L.debt = 0; L.calls++; L.lost += loss;
   climb.alt = Math.max(0, climb.alt - loss); climb.bonusRem = 0;
   const f1 = floorOf(climb.alt).n; if (f1 < f0) floorAgain(FLOORS[f1 - 1], true);
-  L.flash = performance.now(); say(`MARGIN CALL · −${loss.toFixed(1)} M`);
+  L.flash = performance.now(); say(`MARGIN CALL · −${loss.toFixed(1)} M`); big('MARGIN CALL', `−${loss.toFixed(1)} M`, '#ff6070');
 }
 function lcPay(res){
   const L = climb.lc; if (!L || !res.spin || !res.cleared) return 0;
@@ -20695,7 +20696,7 @@ $('modBack').onclick = () => setScreen('multisel');
 const EASY = { resetHeld: 0, eatReset: false };
 function qpStart(easy){
   qrOutOfLobby();
-  if (TC_ARM.on && tcEligible()){ const lc = TC_ARM.kind === 'lc'; startClimb('qp', lc ? { longcon: true } : { classic: true }); say(tcName()); if (lc) qcSys('THE LONG CON: every metre you climb is doubled, and the extra is debt. Spin clears pay it back (10m a line, minis 5m). Enter a new floor still in debt and you lose 1.5x what you owe. This run is recorded separately.'); return; }                                                        // 結算時按 AGAIN（＝START）：結算區塊收回去
+  if (TC_ARM.on && tcEligible()){ const lc = TC_ARM.kind === 'lc'; startClimb('qp', lc ? { longcon: true } : { classic: true }); say(tcName()); if (lc) setTimeout(() => { if (climb && climb.lc && !climb.over) clearMsg = { lines: [{ text: 'THE LONG CON', color: '#ffd36a', size: 'lg' }, { text: 'CLIMB ×2 · PAY YOUR DEBT WITH SPINS', color: '#fff3c4', size: 'sm' }], t: performance.now() }; }, 300); if (lc) qcSys('THE LONG CON: every metre you climb is doubled, and the extra is debt. Spin clears pay it back (10m a line, minis 5m). Enter a new floor still in debt and you lose 1.5x what you owe. This run is recorded separately.'); return; }                                                        // 結算時按 AGAIN（＝START）：結算區塊收回去
   { const st = cardState(CHARIOT_CARD); if (st) easy = [0, 2, 3, 5, 10][st]; }   // THE CHARIOT（EASY）×2／THE IDIOT ×3／THE DISADVANTAGE ×5／AUTOPILOT ×10
   if (pickedMods.has('world') && typeof QPK !== 'undefined'){ QPK.open(true); return; }
   if ((pickedMods.has('sun') || pickedMods.has('death')) && towerExt < 5){ buildTower(5); renderModSel(); say('CHALLENGE MOD · THE TOWER EXTENDED TO 5/5'); qcSys('CHALLENGE MOD requires the full tower: extended to 5/5.'); }   // THE WORLD：整個換成 Zenith Clicker（QUICK PICK）
