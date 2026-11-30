@@ -1047,6 +1047,23 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   #modStart.tc.lc small{ color:#e6cf7a !important; }
   #modStart.tc.ha{ background-color:#1b1a17 !important; border-color:#d9d0bd !important; color:#f4eddc !important; box-shadow:0 0 18px rgba(217,208,189,.4) !important; }
   #modStart.tc.ha small{ color:#bdb4a2 !important; }
+  /* 其餘進階模式：START 按鈕和揭示畫面各自的顏色 */
+  #modStart.tc[data-adv="vl"]{ background-color:#3a130c !important; border-color:#ff8a70 !important; color:#fff8ea !important; box-shadow:0 0 18px #ff8a7073 !important; } #modStart.tc[data-adv="vl"] small{ color:#ff8a70 !important; }
+  .qpl-reveal.cb-vl{ --cb0:#050505; --cb2:#3a130c; --cb1:#ff8a70; --cb3:#ffffff; --cb4:#ff8a70; --cbf:hue-rotate(-12deg) saturate(1.5) sepia(.25); }
+  #modStart.tc[data-adv="fr"]{ background-color:#101636 !important; border-color:#9fb0ff !important; color:#fff8ea !important; box-shadow:0 0 18px #9fb0ff73 !important; } #modStart.tc[data-adv="fr"] small{ color:#9fb0ff !important; }
+  .qpl-reveal.cb-fr{ --cb0:#050505; --cb2:#101636; --cb1:#9fb0ff; --cb3:#ffffff; --cb4:#9fb0ff; --cbf:grayscale(.6) sepia(.3) hue-rotate(195deg) saturate(1.8); }
+  #modStart.tc[data-adv="rb"]{ background-color:#3a1808 !important; border-color:#f0c060 !important; color:#fff8ea !important; box-shadow:0 0 18px #f0c06073 !important; } #modStart.tc[data-adv="rb"] small{ color:#f0c060 !important; }
+  .qpl-reveal.cb-rb{ --cb0:#050505; --cb2:#3a1808; --cb1:#f0c060; --cb3:#ffffff; --cb4:#f0c060; --cbf:sepia(.7) saturate(1.9) hue-rotate(-14deg); }
+  #modStart.tc[data-adv="ap"]{ background-color:#0d2436 !important; border-color:#bfe6ff !important; color:#fff8ea !important; box-shadow:0 0 18px #bfe6ff73 !important; } #modStart.tc[data-adv="ap"] small{ color:#bfe6ff !important; }
+  .qpl-reveal.cb-ap{ --cb0:#050505; --cb2:#0d2436; --cb1:#bfe6ff; --cb3:#ffffff; --cb4:#bfe6ff; --cbf:grayscale(.7) brightness(1.15) sepia(.2) hue-rotate(170deg) saturate(1.4); }
+  #modStart.tc[data-adv="ck"]{ background-color:#06302a !important; border-color:#7fe0c8 !important; color:#fff8ea !important; box-shadow:0 0 18px #7fe0c873 !important; } #modStart.tc[data-adv="ck"] small{ color:#7fe0c8 !important; }
+  .qpl-reveal.cb-ck{ --cb0:#050505; --cb2:#06302a; --cb1:#7fe0c8; --cb3:#ffffff; --cb4:#7fe0c8; --cbf:sepia(.5) hue-rotate(115deg) saturate(1.7); }
+  #modStart.tc[data-adv="sk"]{ background-color:#1c2406 !important; border-color:#b5c95a !important; color:#fff8ea !important; box-shadow:0 0 18px #b5c95a73 !important; } #modStart.tc[data-adv="sk"] small{ color:#b5c95a !important; }
+  .qpl-reveal.cb-sk{ --cb0:#050505; --cb2:#1c2406; --cb1:#b5c95a; --cb3:#ffffff; --cb4:#b5c95a; --cbf:sepia(.8) hue-rotate(28deg) saturate(1.5) brightness(.9); }
+  #modStart.tc[data-adv="ns"]{ background-color:#3a0c20 !important; border-color:#ff9ec0 !important; color:#fff8ea !important; box-shadow:0 0 18px #ff9ec073 !important; } #modStart.tc[data-adv="ns"] small{ color:#ff9ec0 !important; }
+  .qpl-reveal.cb-ns{ --cb0:#050505; --cb2:#3a0c20; --cb1:#ff9ec0; --cb3:#ffffff; --cb4:#ff9ec0; --cbf:sepia(.4) hue-rotate(-55deg) saturate(1.8); }
+  #modStart.tc[data-adv="rn"]{ background-color:#33200a !important; border-color:#f0b860 !important; color:#fff8ea !important; box-shadow:0 0 18px #f0b86073 !important; } #modStart.tc[data-adv="rn"] small{ color:#f0b860 !important; }
+  .qpl-reveal.cb-rn{ --cb0:#050505; --cb2:#33200a; --cb1:#f0b860; --cb3:#ffffff; --cb4:#f0b860; --cbf:grayscale(.6) sepia(.75) saturate(1.2); }
   #modStart.tc.sj{ background-color:#16122a !important; border-color:#a68cff !important; color:#ece4ff !important; box-shadow:0 0 18px rgba(166,140,255,.45) !important; }
   #simPad button.sjlock{ opacity:.25; }                                /* THE STRAITJACKET：綁著時鎖住的轉向鍵 */
   #modStart.tc.sj small{ color:#b9a8f0 !important; }
@@ -7559,6 +7576,7 @@ function drawClimbHUD(wide){
   line('ATTACK', [String(TSn), `, ${(TSn / secs * 60).toFixed(prec2())}/M`], QC);
   line('PIECES', [String(TPc), `, ${(TPc / secs).toFixed(prec2())}/S`], QC);
   if (climb.kind === 'qp') line("KO'S", String(climb.kos || 0), QC);
+  if (climb.av){ const h = ADV[climb.av.k].hud(climb.av); if (Array.isArray(h[0])) for (let i = h.length - 1; i >= 0; i--) line(h[i][0], h[i][1], h[i][2]); else line(h[0], h[1], h[2]); }   // 多行：由下往上畫，所以倒著畫
   if (climb.sj){ const J = climb.sj, fr = sjFree(), hot = J.bad && performance.now() - J.bad < 400;
     line(fr ? 'FREE' : 'STRAPS', fr ? [Math.max(0, (J.until - climb.elapsed) / 1000).toFixed(1), ' S'] : [`${J.straps}`, J.dir === 1 ? ' ↻ ONLY' : ' ↺ ONLY'], hot ? '#ff6070' : fr ? '#8fe0a8' : '#c9b6ff'); }
   if (climb.ha){ const H = climb.ha, need = H.pal.filter(t => t !== 'O'); line('PALETTE', [`${need.filter(t => H.done[t]).length}/${need.length}`, ' ' + H.pal.map(t => H.done[t] ? t.toLowerCase() : t).join(' ')], '#efe6d2'); }
@@ -9238,6 +9256,7 @@ function duoPlace(o, d, meta){
 }
 function duoMateDown(){
   const o = climb.duo; o.alive = false; o.pending = []; o.rising = []; o.anim = null;
+  if (climb.av && climb.av.k === 'ns'){ say(`${o.name} FELL · NO SAFETY NET`); endClimb('no safety net'); return; }
   for (let i = 0; i < o.bd.length; i++) if (o.bd[i]) o.bd[i] = 8;      // 實機：倒下的盤面整個變灰
   if (climb.downed){ endClimb('both players topped out'); return; }
   o.tasks = duoTasks(duoLevel()); o.tasks.koT = performance.now();
@@ -9335,6 +9354,7 @@ function heartsTick(dt){
 // 你頂死：La bot 還活著就倒下等復活
 function duoMeDown(reason){
   const o = climb.duo; if (!o || !o.alive) return false;
+  if (climb.av && climb.av.k === 'ns') return false;                    // NO SAFETY NET：沒有復活
   const tasks = duoTasks(duoLevel());
   climb.downed = { tasks, reason, t0: performance.now() }; tasks.koT = performance.now(); sfxEv('boardlock', 'boardlock');
 
@@ -9931,6 +9951,7 @@ function drawFrame(){
           if (y >= 0 && y < H && x >= 0 && x < W && g[y*W+x]) drawCell(ctx, 12, x*cell, y*cell, cell);
       }
     }
+    advDrawSink();
     if (boardSkinOn()){ drawSkinOver(); drawSkinPanels(); drawSkinBadges(); }
     else {
       if (genBoard()) drawGenBorder();
@@ -11733,6 +11754,7 @@ function physStep(dt){
     let base = climb && !climb.over ? (sunGrav() ?? climb.gravity) : Math.max(0, +$('gravity').value || 0);   // THE SUN F4：0.2G → 20G
     if (climb && climb.kind === 'qp' && climb.glock > 0){                // 官方 GetEffectiveGravity：glock（幀）> 180 → 0；≤ 180 → (1 − glock/180)² × g
       base = climb.glock > 180 ? 0 : (1 - climb.glock / 180) ** 2 * base; climb.glock = Math.max(0, climb.glock - dt / (1000 / 60)); }
+    if (climb && climb.av && climb.av.k === 'fr' && !climb.over) base = 20;   // THE FINAL ROLL：20G
     G_EFF = base;
     const doSoft = () => {
       if (!held.soft) return;
@@ -11755,6 +11777,7 @@ function physStep(dt){
       if (climb && (hasMod('gravity') || hasMod('freefall')))
         ld = (hasMod('freefall') ? ZEN_GRLD : ZEN_GLD)[floorOf(climb.alt).n] * 1000 / 60   // 官方 GLockDelay／GRLockDelay（frames）
           * (isAb('freefall') ? 0.6 : isFs('freefall') && hasMod('freefall') ? 0.8 : 1);         // ⚠️ FLIPSIDE／ABYSS 縮短是本專案自創
+      if (climb && climb.av && climb.av.k === 'fr') ld = ADV.fr.lockDelay(climb.av);   // THE FINAL ROLL：鎖定延遲照段數
       if (isZen() && ruleOf('gravity') === 'SUBZERO') ld = Infinity;          // 官方 SUBZERO：locktime 999999999、無限移動
       if (lockTimer >= ld || (lockResets >= LOCK_RESETS && !infMove() && ld !== Infinity && !(DEMO && climb && climb.demo))){ SAFELOCK_UNTIL = performance.now() + 7000 / 60; lockPiece(); }
     } else { lockTimer = 0; if (active) active.landed = false; }
@@ -12026,6 +12049,7 @@ function startClimb(kind = 'qp', opts = {}){
   if (climb.opp && opts.keepScore) climb.opp.score = opts.keepScore.opp;
   if (kind === 'qp' && opts.classic) climb.tc = { level: 0, lines: 0, score: 0, push: 0, softLock: false };
   if (kind === 'qp' && opts.hunger){ climb.ha = { pal: [], done: {}, bag: [], works: 0, spins: 0, earned: 0 }; haPalette(true); }   // THE MAGNUM OPUS（本站自創，The Starving Artist 的進階）
+  { const ak = kind === 'qp' && Object.keys(ADV).find(k => opts['adv_' + k]); if (ak) climb.av = Object.assign(ADV[ak].init(), { k: ak, earned: 0 }); }   // 其餘組合的進階模式
   if (typeof sjPad === 'function'){ sjPad.k = null; document.querySelectorAll('#simPad .sjlock').forEach(b => b.classList.remove('sjlock')); }
   if (kind === 'qp' && opts.jacket) climb.sj = { dir: 1, straps: 5, esc: 0, until: 0, spins: 0, earned: 0, freeMs: 0 };   // THE STRAITJACKET（本站自創，The Escape Artist 的進階）
   if (kind === 'qp' && opts.longcon) climb.lc = { debt: 0, borrowed: 0, paid: 0, lost: 0, calls: 0, clean: 0 };   // THE LONG CON（本站自創，The Con Artist 的進階）
@@ -12344,6 +12368,7 @@ function recordRun(kind, extra){
   if (climb && climb.demo) return;
   if (climb && climb.tc){ tcRecord(); return; }
   if (climb && climb.ha){ haRecord(); return; }
+  if (climb && climb.av){ advRecord(); return; }
   if (climb && climb.sj){ sjRecord(); sjPad.k = null; document.querySelectorAll('#simPad .sjlock').forEach(b => b.classList.remove('sjlock')); return; }
   if (climb && climb.lc){ lcRecord(); return; }                       // THE LONG CON：一樣另外記                       // A TRUE CLASSIC：成績另外記，不進一般 QP 的戰績／PB／成就                                   // DEMO（La bot 代打）不計戰績／成就／XP
   if (climb && climb.opts && climb.opts.easy) return;                // EASY MOD：不計戰績／PB／成就／XP
@@ -14281,6 +14306,7 @@ function addAlt(d, passive){
   if (climb.hearts && d > 0 && (climb.downed || (climb.duo && !climb.duo.alive))) return;   // Bleeding Hearts：有人倒下時高度不會增加
   const cur = floorOf(climb.alt);
   if (passive && d > 0) d *= speedCap(climb.alt);
+  if (climb.av && d > 0 && ADV[climb.av.k].mul) d *= ADV[climb.av.k].mul;                       // NO SAFETY NET：爬升 ×1.5
   if (climb.lc && d > 0){ climb.lc.debt += d; climb.lc.borrowed += d; d *= 2; }                // THE LONG CON：每一公尺都多借一公尺，記在債上
   const lo = climb.rvOn ? Math.min(FLOORS[cur.n - 1].m, FLOORS[3].m) : FLOORS[cur.n - 1].m;   // REQUIEM F5：復活任務超時會掉，最低到 F4 的地板
   climb.alt = deathGate(Math.max(lo, climb.alt + d));   // DEATH F5：關卡沒過就卡在關卡高度   // 進了新樓層就掉不回前一層（Tyrant 往下掉最多停在這層的地板）
@@ -14288,6 +14314,7 @@ function addAlt(d, passive){
   for (let n = cur.n + 1; n <= nf; n++){ if (n > (climb.maxF || 1)){ climb.maxF = n; enterFloor(FLOORS[n - 1]); } else floorAgain(FLOORS[n - 1], false); }   // 掉下去再爬回來：不重放進樓層的詛咒（永久行不會再加一次）
   if (nf < cur.n) floorAgain(FLOORS[nf - 1], true);
   if (climb.lc && nf > cur.n) lcCollect();
+  if (climb.av && nf > cur.n && ADV[climb.av.k].floor) ADV[climb.av.k].floor(climb.av, nf);
 }
 // THE LONG CON（Ponzi）：爬升 ×2，多出來的那一半是借的。spin 消行還債（每行 10m，mini 5m）。
 // 進新樓層時結帳：還清＝沒事；沒還清＝MARGIN CALL，扣掉欠款的 1.5 倍（可以掉回前面的樓層），債歸零重來。
@@ -14353,6 +14380,151 @@ function sjTick(){
 }
 const sjBest = () => { try { return JSON.parse(localStorage.getItem('bp:sjBest') || 'null'); } catch(e){ return null; } };
 function sjRecord(){ const J = climb.sj, b = sjBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), esc: Math.max(b.esc || 0, J.esc) }; try { localStorage.setItem('bp:sjBest', JSON.stringify(n)); } catch(e){} }
+// ══ 其餘組合的進階模式（本站自創）：同一套「選到那組 mod → 長按 START」；狀態放 climb.av = { k, … } ══
+const advStackH = () => { const g = grid(); for (let i = 0; i < g.length; i++) if (g[i]) return H - Math.floor(i / W); return 0; };
+const advBig = (a, b, col) => setTimeout(() => { if (climb && !climb.over) clearMsg = { lines: [{ text: a, color: col, size: 'lg' }, { text: b, color: '#fff3c4', size: 'sm' }], t: performance.now() }; }, 0);
+const advPay = (v, m) => { const b = Math.round(m * 10) / 10; if (b > 0){ v.earned += b; giveBonus(b); } return b; };
+// 每個模式都是「限時挑戰＋沒做到就罰」：v.due 是到期時間（climb.elapsed，毫秒）
+const advGarb = n => { if (!climb || climb.over || n <= 0) return; climb.pending.push({ lines: n, t: performance.now(), fresh: true, plan: holePlan(n) }); sfxEv('garbin', 'garbage_in_' + sizeTag(n), 0.8); opGarbageBeam(n); };
+const advLeft = v => Math.max(0, (v.due - climb.elapsed) / 1000);
+const advHot = v => advLeft(v) <= 5;
+const advFail = (v, a, b) => { v.fails = (v.fails || 0) + 1; say(`${a} · ${b}`); advBig(a, b, '#ff6070'); };
+const ADV = {
+  // DEADLOCK → THE COMBINATION：每到新樓層上一道鎖＝一組任務（1–2 樓 1 個、3–4 樓 2 個…），限時內全部解完；超時就往下掉
+  vl: { combo: 'Deadlock', name: 'THE COMBINATION', fl: 'Every floor has a lock. Every lock has a clock.', col: '#ff8a70',
+    TASKS: [['SINGLE', r => r.cleared === 1], ['DOUBLE', r => r.cleared === 2], ['TRIPLE', r => r.cleared === 3], ['QUAD', r => r.cleared >= 4],
+            ['SPIN CLEAR', r => !!r.spin && r.cleared > 0], ['T-SPIN CLEAR', r => !!r.spin && r.type === 'T' && r.cleared > 0], ['3 COMBO', r => r.cleared > 0 && r.combo >= 2],
+            ['B2B CLEAR', r => r.cleared > 0 && r.b2b >= 1], ['DIG GARBAGE', r => r.garb > 0]],
+    size: f => Math.ceil(f / 2),                                         // 1–2 樓 1 個、3–4 樓 2 個、5–6 樓 3 個…
+    time: n => (30 + 25 * (n - 1)) * 1000,                               // 1 個 30 秒，每多一個 +25 秒
+    init: () => { const v = { lk: null, opened: 0, maxF: 1 }; ADV.vl.roll(v, 1, 0); return v; },
+    EASY: [0, 1, 4, 8],                                                  // 1–2 樓只抽簡單的：Single、Double、spin 消行、挖垃圾
+    roll(v, f, now){ const n = ADV.vl.size(f), pool = f <= 2 ? ADV.vl.EASY : [...ADV.vl.TASKS.keys()], idx = pool.slice().sort(() => Math.random() - .5).slice(0, n);
+      v.lk = { f, todo: idx, done: [] }; v.due = now + ADV.vl.time(n); },
+    intro: v => ['FLOOR 1 LOCK: ' + v.lk.todo.map(i => ADV.vl.TASKS[i][0]).join(' + ') + ' IN 30 SECONDS', 'OUT OF TIME: YOU FALL'],
+    sys: 'THE COMBINATION: every new floor puts a lock on you. A lock is a set of tasks (a Single, a Quad, a T-spin clear, a 3 combo, digging garbage…): one easy task on floors 1–2, two on floors 3–4, three on 5–6 and so on. Do them all, in any order, before the timer runs out (30 seconds for one task, +25 for each extra) to open it: +10m per floor number. Run out of time and you FALL 10m per floor number (you can drop a floor); the lock rerolls with a fresh timer.',
+    floor(v, n){ if (n <= v.maxF) return; v.maxF = n; ADV.vl.roll(v, n, climb.elapsed); const L = v.lk;
+      say(`NEW LOCK · ${L.todo.length} TASK${L.todo.length === 1 ? '' : 'S'}`); advBig(`FLOOR ${n} LOCK`, L.todo.map(i => ADV.vl.TASKS[i][0]).join(' + ') + ` · ${ADV.vl.time(L.todo.length) / 1000}S`, '#ff8a70'); },
+    tick(v){ if (!v.lk || climb.elapsed < v.due) return;
+      const f = floorOf(climb.alt).n, loss = 10 * f, f0 = f; climb.bonusRem = 0; climb.alt = Math.max(0, climb.alt - loss); v.lost = (v.lost || 0) + loss;
+      const f1 = floorOf(climb.alt).n; if (f1 < f0) floorAgain(FLOORS[f1 - 1], true);
+      ADV.vl.roll(v, v.lk.f, climb.elapsed); advFail(v, 'LOCKED OUT', `FELL ${loss} M · NEW LOCK: ` + v.lk.todo.map(i => ADV.vl.TASKS[i][0]).join(' + ')); },
+    lock(v, res){ const L = v.lk; if (!L) return; const k = L.todo.find(i => ADV.vl.TASKS[i][1](res)); if (k === undefined) return;
+      L.todo = L.todo.filter(i => i !== k); L.done.push(k);
+      if (L.todo.length){ say(`${ADV.vl.TASKS[k][0]} ✓ · ${L.todo.length} LEFT`); return; }
+      v.opened++; const b = advPay(v, 10 * floorOf(climb.alt).n); v.lk = null; v.due = Infinity; say(`UNLOCKED · +${b} M`); advBig('UNLOCKED', `+${b} M · NEXT LOCK ON THE NEXT FLOOR`, '#ff8a70'); },
+    hud(v){ if (!v.lk) return ['LOCK', ['OPEN', ''], '#8fe0a8'];        // 每個任務一行（已解的變暗綠），第一行標題寫剩幾秒
+      const col = advHot(v) ? '#ff6070' : '#ff8a70', all = v.lk.done.map(i => [ADV.vl.TASKS[i][0], '#5f8a6a']).concat(v.lk.todo.map(i => [ADV.vl.TASKS[i][0], col]));
+      return all.map((t, k) => [k ? '' : `LOCK ${advLeft(v).toFixed(0)}S`, [t[0], ''], t[1]]); },
+    result: v => ['LOCKS OPENED', v.opened, `${v.fails || 0} TIME${v.fails === 1 ? '' : 'S'} LOCKED OUT${v.lost ? ` (−${Math.round(v.lost)}M)` : ''}`],
+    rules: ['Every new floor puts a lock on you: a set of tasks such as a Single, a Quad, a T-spin clear, a 3 combo or digging garbage',
+      'One task on floors 1–2 (only a Single, Double, spin clear or digging garbage), two on floors 3–4, three on floors 5–6, and so on', 'Do them all, in any order, before the timer runs out: 30 seconds for one task, +25 seconds for each extra',
+      'Open it: +10 m × your floor number; the next lock comes on the next floor', 'Out of time: you FALL 10 m × your floor number (you can drop a floor), and the lock rerolls with a fresh timer'] },
+  // THE GRANDMASTER → THE FINAL ROLL：20G、每段限時（torikan），超時結束
+  fr: { combo: 'The Grandmaster', name: 'THE FINAL ROLL', fl: 'Prove it. Quickly.', col: '#9fb0ff',
+    SEC: 70000,
+    init: () => ({ lv: 0, sec: 0, due: 70000 }),
+    intro: () => ['20G · EACH 100 LEVELS IN 70 SECONDS', 'MISS THE TIME AND THE RUN ENDS'],
+    sys: 'THE FINAL ROLL: gravity is 20G from the first piece. LEVEL goes up 1 per piece and 1 per line cleared, but stops at x99 until you clear a line. Every 100 levels is a section, and each section has a 70 second limit (TORIKAN): miss it and the run ends. Clearing a section pays +10m per floor number and shortens the lock delay by 40 ms (500 ms down to 180 ms).',
+    lockDelay: v => Math.max(180, 500 - 40 * v.sec),
+    tick(v){ if (climb.elapsed < v.due) return; v.dead = true; say('TORIKAN · TOO SLOW'); endClimb('topout'); },
+    lock(v, res){ const stop = v.lv % 100 === 99; if (!stop) v.lv++; if (res.cleared) v.lv += res.cleared;
+      const sec = Math.floor(v.lv / 100); if (sec > v.sec){ v.sec = sec; v.due = climb.elapsed + ADV.fr.SEC; const b = advPay(v, 10 * floorOf(climb.alt).n); say(`SECTION ${sec} CLEAR · +${b} M`); advBig(`SECTION ${sec}`, `+${b} M · LOCK DELAY ${ADV.fr.lockDelay(v)} MS`, '#9fb0ff'); } },
+    hud: v => ['LEVEL ' + advLeft(v).toFixed(0) + 'S', [String(v.lv), ' / ' + (v.sec + 1) * 100], advHot(v) ? '#ff6070' : v.lv % 100 === 99 ? '#ffb060' : '#9fb0ff'],
+    result: v => ['LEVEL', v.lv, `${v.sec} SECTION${v.sec === 1 ? '' : 'S'}${v.dead ? ' · TORIKAN' : ''}`],
+    rules: ['Gravity is 20G from the first piece', 'LEVEL: +1 per piece, +1 per line cleared; it stops at x99 until you clear a line', 'Every 100 levels is a section with a 70 second limit: miss it and the run ends (TORIKAN)', 'Clear a section: +10 m × your floor number', 'Each section shortens the lock delay by 40 ms (500 ms down to 180 ms)'] },
+  // EMPEROR'S DECADENCE → WHILE ROME BURNS：每 20 秒要在高堆疊上消行進貢，沒進貢就扣高度
+  rb: { combo: "Emperor's Decadence", name: 'WHILE ROME BURNS', fl: 'The emperor expects tribute.', col: '#f0c060',
+    EVERY: 20000,
+    init: () => ({ peak: 0, paid: 0, due: 25000, h: 0 }),
+    intro: () => ['PAY TRIBUTE EVERY 20 SECONDS', 'A CLEAR WITH YOUR STACK 8+ ROWS HIGH · MISS IT: LOSE ALTITUDE'],
+    sys: 'WHILE ROME BURNS: a TRIBUTE is a line clear made while your stack is at least 8 rows high (measured before the clear). It pays half your stack height in metres per line and resets a 20 second timer. Let the timer run out and you lose 8m per floor number, then the timer restarts.',
+    tick(v){ v.h = advStackH(); if (climb.elapsed < v.due) return; const loss = 8 * floorOf(climb.alt).n; climb.bonusRem = 0; addAlt(-loss); v.lost = (v.lost || 0) + loss; v.due = climb.elapsed + ADV.rb.EVERY; advFail(v, 'NO TRIBUTE', `−${loss} M`); },
+    lock(v, res){ const h = advStackH() + (res.cleared || 0); v.h = advStackH(); v.peak = Math.max(v.peak, h); if (!res.cleared || h < 8) return;
+      const b = advPay(v, res.cleared * h * .5); v.paid++; v.due = climb.elapsed + ADV.rb.EVERY; say(`TRIBUTE · ${h} ROWS HIGH · +${b} M`); },
+    hud: v => ['TRIBUTE ' + advLeft(v).toFixed(0) + 'S', [String(v.h || 0), (v.h || 0) >= 8 ? ' ROWS · OK' : ' ROWS · TOO LOW'], advHot(v) ? '#ff6070' : (v.h || 0) >= 8 ? '#f0c060' : '#9a8f7a'],
+    result: v => ['TRIBUTES', v.paid, `${v.fails || 0} MISSED (−${Math.round(v.lost || 0)}M) · PEAK HEIGHT ${v.peak}`],
+    rules: ['A TRIBUTE is a line clear made while your stack is at least 8 rows high', 'It pays half your stack height in metres, per line cleared', 'You must pay one every 20 seconds', 'Miss it: you lose 8 m × your floor number, and the timer restarts'] },
+  // DIVINE MASTERY → APOTHEOSIS：每 12 秒要挖到垃圾行，否則天罰
+  ap: { combo: 'Divine Mastery', name: 'APOTHEOSIS', fl: 'Be cleansed, or be struck down.', col: '#bfe6ff',
+    EVERY: 12000,
+    init: () => ({ faith: 0, best: 0, dug: 0, due: 20000 }),
+    intro: () => ['DIG A GARBAGE LINE EVERY 12 SECONDS', 'TOO SLOW OR A CLEAN CLEAR: SMITE'],
+    sys: 'APOTHEOSIS: every clear that removes at least one garbage line raises FAITH by 1 (up to 10), pays FAITH × garbage lines cleared in metres, and resets a 12 second timer. A clear that removes no garbage resets FAITH to 0. Let the timer run out: SMITE, FAITH to 0 and 3 garbage lines.',
+    tick(v){ if (climb.elapsed < v.due) return; v.faith = 0; advGarb(3); v.due = climb.elapsed + ADV.ap.EVERY; advFail(v, 'SMITE', '3 GARBAGE LINES · FAITH LOST'); },
+    lock(v, res){ if (!res.cleared) return;
+      if (res.garb > 0){ v.faith = Math.min(10, v.faith + 1); v.best = Math.max(v.best, v.faith); v.dug += res.garb; v.due = climb.elapsed + ADV.ap.EVERY; const b = advPay(v, v.faith * res.garb); say(`CLEANSED · FAITH ${v.faith} · +${b} M`); }
+      else { if (v.faith) say('FAITH BROKEN'); v.faith = 0; } },
+    hud: v => ['FAITH ' + advLeft(v).toFixed(0) + 'S', [String(v.faith), ' / 10'], advHot(v) ? '#ff6070' : v.faith >= 10 ? '#ffffff' : '#bfe6ff'],
+    result: v => ['GARBAGE CLEANSED', v.dug, `BEST FAITH ${v.best} · ${v.fails || 0} SMITE${v.fails === 1 ? '' : 'S'}`],
+    rules: ['A clear that removes at least one garbage line raises FAITH by 1 (up to 10) and pays FAITH × garbage lines, in metres', 'You must do it every 12 seconds', 'A clear that removes no garbage resets FAITH to 0', 'Out of time: SMITE, FAITH to 0 and 3 garbage lines'] },
+  // SWAMP WATER LITE → THE COCKTAIL：每 10 秒要調一杯新的，重複或太慢都罰
+  ck: { combo: 'Swamp Water Lite', name: 'THE COCKTAIL', fl: 'Never the same drink twice. The bar is waiting.', col: '#7fe0c8',
+    EVERY: 10000,
+    init: () => ({ mix: 0, best: 0, last: [], due: 15000 }),
+    intro: () => ['A NEW KIND OF CLEAR EVERY 10 SECONDS', 'REPEAT ONE OR RUN LATE: SPILLED, GARBAGE'],
+    sys: 'THE COCKTAIL: a clear is a "kind" by its line count and, for spins, the piece that spun. A kind different from your last three raises MIX by 1 (up to 12), pays MIX × 1.5m and resets a 10 second timer. Repeat one of the last three: SPILLED, MIX to 0 and 1 garbage line. Let the timer run out: SPILLED, MIX to 0 and 2 garbage lines.',
+    kind: res => (res.spin ? res.type + (res.spin.mini ? 'm' : 's') : '') + res.cleared,
+    label: res => (res.spin ? res.type + '-SPIN ' + (res.spin.mini ? 'MINI ' : '') : '') + ['', 'SINGLE', 'DOUBLE', 'TRIPLE', 'QUAD'][Math.min(4, res.cleared)],
+    tick(v){ if (climb.elapsed < v.due) return; v.mix = 0; advGarb(2); v.due = climb.elapsed + ADV.ck.EVERY; advFail(v, 'SPILLED', 'TOO SLOW · 2 GARBAGE LINES'); },
+    lock(v, res){ if (!res.cleared) return; const k = ADV.ck.kind(res);
+      if (v.last.includes(k)){ v.mix = 0; advGarb(1); advFail(v, 'SPILLED', `${ADV.ck.label(res)} AGAIN · 1 GARBAGE LINE`); }
+      else { v.mix = Math.min(12, v.mix + 1); v.best = Math.max(v.best, v.mix); v.due = climb.elapsed + ADV.ck.EVERY; const b = advPay(v, v.mix * 1.5); say(`MIX ${v.mix} · +${b} M`); }
+      v.last.push(k); if (v.last.length > 3) v.last.shift(); },
+    hud: v => ['MIX ' + advLeft(v).toFixed(0) + 'S', [String(v.mix), v.last.length ? ' · NOT ' + v.last.map(k => k.toUpperCase()).join(' ') : ''], advHot(v) ? '#ff6070' : '#7fe0c8'],
+    result: v => ['BEST MIX', v.best, `${v.fails || 0} SPILLED`],
+    rules: ['A clear is a "kind": its line count plus, for a spin, the piece that spun (and mini or not)', 'A kind different from your last three: MIX +1 (up to 12), pays MIX × 1.5 m', 'You must serve a new kind every 10 seconds', 'Repeat one of your last three: SPILLED, MIX to 0 and 1 garbage line', 'Out of time: SPILLED, MIX to 0 and 2 garbage lines'] },
+  // SWAMP WATER → THE SINKING：天花板每 25 秒往下壓一列
+  sk: { combo: 'Swamp Water', name: 'THE SINKING', fl: 'It was always going to swallow you.', col: '#b5c95a',
+    EVERY: 25000, MAX: 12,
+    init: () => ({ rows: 0, max: 0, quads: 0, due: 25000 }),
+    intro: () => ['EVERY 25 SECONDS THE CEILING DROPS ONE ROW', 'A QUAD PUSHES IT BACK UP · TOUCH IT AND IT ENDS'],
+    sys: 'THE SINKING: every 25 seconds the ceiling drops one row (up to 12). Lock any block above the line and the run ends. A Quad pushes the ceiling back up one row.',
+    over: v => v.rows > 0 && advStackH() > VISIBLE - v.rows,
+    tick(v){ if (climb.elapsed < v.due) return; v.due = climb.elapsed + ADV.sk.EVERY; if (v.rows >= ADV.sk.MAX) return; v.rows++; v.max = Math.max(v.max, v.rows); say(`SINKING · CEILING −${v.rows}`);
+      if (ADV.sk.over(v)){ v.dead = true; say('SWALLOWED'); endClimb('topout'); } },
+    lock(v, res){ if (res.cleared >= 4 && v.rows > 0){ v.rows--; v.quads++; say(`QUAD · CEILING BACK TO −${v.rows}`); }
+      if (ADV.sk.over(v)){ v.dead = true; say('SWALLOWED'); endClimb('topout'); } },
+    hud: v => ['CEILING ' + advLeft(v).toFixed(0) + 'S', ['−' + v.rows, ' ROWS'], advHot(v) || v.rows >= 6 ? '#ff6070' : '#b5c95a'],
+    result: v => ['DEEPEST', '−' + v.max, `${v.quads} QUAD${v.quads === 1 ? '' : 'S'} PUSHED BACK${v.dead ? ' · SWALLOWED' : ''}`],
+    rules: ['Every 25 seconds the ceiling drops one row (up to 12)', 'If any block of your stack is above the line, the run ends', 'A Quad pushes the ceiling back up one row'] },
+  // TRAINED PROFESSIONALS → NO SAFETY NET：沒有復活，還要限時完成指定特技
+  ns: { combo: 'Trained Professionals', name: 'NO SAFETY NET', fl: 'Do not try this at home.', col: '#ff9ec0',
+    EVERY: 20000, mul: 1.5,
+    STUNTS: [['QUAD', r => r.cleared >= 4], ['SPIN CLEAR', r => r.spin && r.cleared > 0], ['TRIPLE', r => r.cleared === 3], ['3-COMBO', r => r.cleared > 0 && r.combo >= 2], ['DOUBLE', r => r.cleared === 2], ['B2B CLEAR', r => r.cleared > 0 && r.b2b >= 1]],
+    init: () => { const v = { done: 0, due: 0, stunt: -1 }; ADV.ns.call(v); v.due = 25000; return v; },
+    call: v => { let i; do { i = Math.random() * ADV.ns.STUNTS.length | 0; } while (i === v.stunt); v.stunt = i; v.due = (climb ? climb.elapsed : 0) + ADV.ns.EVERY; },
+    intro: v => ['NO REVIVES · CLIMB ×1.5', 'STUNT: ' + ADV.ns.STUNTS[v.stunt][0] + ' IN 25 SECONDS · MISS IT: 5 GARBAGE LINES'],
+    sys: 'NO SAFETY NET: there are no revives; if you or your partner tops out, the run ends at once. All climbing is ×1.5. A STUNT is always called (Quad, spin clear, Triple, Double, 3-combo or B2B clear): do it within 20 seconds for +6m per floor number, or take 5 garbage lines. Then the next stunt is called.',
+    tick(v){ if (climb.elapsed < v.due) return; const was = ADV.ns.STUNTS[v.stunt][0]; advGarb(5); ADV.ns.call(v); advFail(v, 'STUNT FAILED', `${was} · 5 GARBAGE LINES · NEXT: ${ADV.ns.STUNTS[v.stunt][0]}`); },
+    lock(v, res){ if (!ADV.ns.STUNTS[v.stunt][1](res)) return; const was = ADV.ns.STUNTS[v.stunt][0]; v.done++; const b = advPay(v, 6 * floorOf(climb.alt).n); ADV.ns.call(v); say(`STUNT LANDED · +${b} M`); advBig(was + ' LANDED', `+${b} M · NEXT: ${ADV.ns.STUNTS[v.stunt][0]}`, '#ff9ec0'); },
+    hud: v => ['STUNT ' + advLeft(v).toFixed(0) + 'S', [ADV.ns.STUNTS[v.stunt][0], ''], advHot(v) ? '#ff6070' : '#ff9ec0'],
+    result: v => ['STUNTS LANDED', v.done, `${v.fails || 0} FAILED · NO REVIVES`],
+    rules: ['There are no revives: if you or your partner tops out, the run ends at once', 'All climbing is ×1.5', 'A STUNT is always called: Quad, spin clear, Triple, Double, 3-combo or B2B clear', 'Land it within 20 seconds: +6 m × your floor number, then the next stunt', 'Miss it: 5 garbage lines, then the next stunt'] },
+  // BLOCK RATIONING → THE RATION BOOK：方塊數量有限，而且每層有期限
+  rn: { combo: 'Block Rationing', name: 'THE RATION BOOK', fl: 'One coupon, one block.', col: '#f0b860',
+    init: () => ({ left: 45, used: 0, back: 0, due: 1e12 }),
+    intro: () => ['45 PIECES · +25 FOR EACH NEW FLOOR', 'A LINE RETURNS ONE · RUN OUT AND IT ENDS'],
+    sys: 'THE RATION BOOK: you start with 45 pieces. Every piece you place uses one; every line you clear returns one; every new floor you reach adds 25. Run out and the run ends.',
+    floor(v, n){ if (n <= (v.maxF || 1)) return; v.maxF = n; v.left += 25; say(`NEW RATIONS · +25 (${v.left})`); },
+    lock(v, res){ v.left--; v.used++; if (res.cleared){ v.left += res.cleared; v.back += res.cleared; }
+      if (v.left <= 0){ v.dead = true; say('OUT OF RATIONS'); endClimb('topout'); } else if (v.left === 10 || v.left === 5) advBig(`${v.left} PIECES LEFT`, 'REACH THE NEXT FLOOR', '#ff6070'); },
+    hud: v => ['RATIONS', [String(Math.max(0, v.left)), ' PIECES'], v.left <= 10 ? '#ff6070' : '#f0b860'],
+    result: v => ['PIECES USED', v.used, `${v.back} RETURNED${v.dead ? ' · OUT OF RATIONS' : ''}`],
+    rules: ['You start with 45 pieces; every piece you place uses one', 'Every line you clear returns one piece', 'Every new floor you reach adds 25', 'Run out and the run ends'] },
+};
+const ADV_LIVE = ['vl'];                                              // 一個一個上線：還在調的模式不開放
+const ADV_BY = Object.fromEntries(ADV_LIVE.map(k => [ADV[k].combo, k]));
+const advBest = k => { try { return JSON.parse(localStorage.getItem('bp:advBest:' + k) || 'null'); } catch(e){ return null; } };
+function advRecord(){ const k = climb.av.k, b = advBest(k) || {}; try { localStorage.setItem('bp:advBest:' + k, JSON.stringify({ alt: Math.max(b.alt || 0, climb.alt || 0) })); } catch(e){} }
+function advLock(res){ const v = climb.av, A = ADV[v.k]; if (A.lock && !climb.over) A.lock(v, res); }
+// THE SINKING：天花板線（盤面座標）
+function advDrawSink(){
+  const v = climb && climb.av; if (!v || v.k !== 'sk' || !v.rows || climb.over) return;
+  const y0 = (H - VISIBLE) * cell, y = y0 + v.rows * cell, w = W * cell; ctx.save();
+  ctx.fillStyle = 'rgba(70,84,20,.42)'; ctx.fillRect(0, y0, w, y - y0);
+  ctx.fillStyle = '#b5c95a'; ctx.fillRect(0, y - Math.max(2, cell * .08), w, Math.max(2, cell * .08)); ctx.restore();
+}
 const lcBest = () => { try { return JSON.parse(localStorage.getItem('bp:lcBest') || 'null'); } catch(e){ return null; } };
 function lcRecord(){ const L = climb.lc, b = lcBest() || {}, n = { alt: Math.max(b.alt || 0, climb.alt || 0), paid: Math.max(b.paid || 0, L.paid) }; try { localStorage.setItem('bp:lcBest', JSON.stringify(n)); } catch(e){} }
 // 官方 AwardLines：送出後離下一層剩 0–2m → 額外 +3m 推過去
@@ -15031,6 +15203,7 @@ function snowGrow(n){
   if (grew){ syncVisible(); $('height').value = String(H); setTimeout(fit, 0); say(`THE SNOWBALL GROWS · ${W}×${climb.vis}`); sfxEv('levelup', 'levelup'); climb.snowPop = { t: performance.now(), text: `${W}x${climb.vis}` }; }
 }
 function climbOnLock(res){
+  if (climb && climb.av){ advLock(res); if (!climb || climb.over) return; }   // 進階模式可能在這一手就結束（配給用完／被吞沒）
   if (climb && res.cleared) climb.dLastClr = climb.elapsed;
   if (climb && hasModRaw('death')) deathWiden();
   if (climb){ climb.lastAtk = 0; if (!res.cleared) climb.comboPow = 0;
@@ -15458,6 +15631,7 @@ function climbTick(dt){
   sirenTick(dt);
   windupTick(dt);
   if (climb.sj) sjTick();
+  if (climb.av && ADV[climb.av.k].tick && !climb.cd){ ADV[climb.av.k].tick(climb.av); if (!climb || climb.over) return; }
 
   if (climb.duo) duoTick(dt);
   if (climb.over) return;
@@ -16339,7 +16513,7 @@ function layoutDeck(){
 const CSTAR_FLIP = new Map();   // 剛翻成逆位、還沒播星星動畫的卡
 const CSTAR_IMG = ['data:image/webp;base64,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', 'data:image/webp;base64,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'];
 const COMBO_NAMES = {};   // 單張逆位一律用官方名（tetrio.js zenithMods *_reversed：THE TYRANT／THE EXILE／THE WARLOCK…），不另外取名
-const CB_CLS = ['cb', 'cb-lc', 'cb-ha', 'cb-sj', 'cb-swl', 'cb-sw', 'cb-dec', 'cb-div', 'cb-cls', 'cb-dlk', 'cb-esc', 'cb-gm', 'cb-stv', 'cb-con', 'cb-pro', 'cb-rat'];
+const CB_CLS = ['cb', 'cb-lc', 'cb-ha', 'cb-sj', 'cb-vl', 'cb-fr', 'cb-rb', 'cb-ap', 'cb-ck', 'cb-sk', 'cb-ns', 'cb-rn', 'cb-swl', 'cb-sw', 'cb-dec', 'cb-div', 'cb-cls', 'cb-dlk', 'cb-esc', 'cb-gm', 'cb-stv', 'cb-con', 'cb-pro', 'cb-rat'];
 let qpRevealCard = -1;            // 正在揭示的逆位卡（-1 = 顯示牌組）
 // 紅色多邊形背景：隨機五角形／六角形，各自延遲閃動
 function qprPolys(){
@@ -19902,12 +20076,15 @@ MG_SECRET.push({ mods: ['messy', 'doublehole', 'allspin'], name: 'THE STRAITJACK
   'Each spin clear undoes one of 5 straps',
   'Undo all 5 to ESCAPE: +15 m × your floor number and 20 seconds of free rotation',
   'Then you are strapped back in, now only the other direction'] });
+const ADV_GUIDE_MODS = {"vl": ["messy", "nohold", "doublehole"], "fr": ["invisible", "gravity"], "rb": ["nohold", "doublehole", "expert"], "ap": ["messy", "volatile", "doublehole", "expert"], "ck": ["expert", "nohold", "messy", "gravity", "volatile", "doublehole", "invisible"], "sk": ["expert", "nohold", "messy", "gravity", "volatile", "doublehole", "invisible", "allspin"], "ns": ["expert", "duo"], "rn": ["expert", "messy"]};
+ADV_LIVE.forEach(k => MG_SECRET.push({ mods: ADV_GUIDE_MODS[k], name: ADV[k].name, from: ADV[k].combo.toUpperCase(), fl: ADV[k].fl, cls: 'adv', col: ADV[k].col, rules: ADV[k].rules,
+  picks: k === 'ck' ? 'Picks: any 7 of the 8 mods (Duo does not count)' : k === 'sk' ? 'Picks: all 8 mods (Duo does not count)' : '' }));
 const mgSecretHTML = () => `<p class="mg-help mg-sh">SECRET RUNS · PICK EXACTLY THESE MODS, THEN HOLD START FOR 1 SECOND</p>` + MG_SECRET.map(S => {
   const n = S.mods.length, arts = S.mods.map((m, k) => { const c = DECK.find(d => d.base === m), a = c ? mgArt(c, 1) : '';
-    return `<span class="mg-sc" style="--a:${((k - (n - 1) / 2) * 12).toFixed(1)}deg;--x:${((k - (n - 1) / 2) * 13).toFixed(1)}%">${a ? `<img alt="" src="${a}" onerror="this.remove()">` : `<b>${c ? c.code : m}</b>`}</span>`; }).join('');
-  const rules = S.rules.concat([`Picks: ${S.mods.map(m => (modById(m) || {}).name || m.toUpperCase()).join(' + ')}, nothing else`, 'Recorded separately from normal Quick Play (no PB, stats or achievements)']);
+    return `<span class="mg-sc" style="--a:${((k - (n - 1) / 2) * Math.min(12, 30 / Math.max(1, n - 1))).toFixed(1)}deg;--x:${((k - (n - 1) / 2) * Math.min(13, 24 / Math.max(1, n - 1))).toFixed(1)}%">${a ? `<img alt="" src="${a}" onerror="this.remove()">` : `<b>${c ? c.code : m}</b>`}</span>`; }).join('');
+  const rules = S.rules.concat([S.picks || `Picks: ${S.mods.map(m => (modById(m) || {}).name || m.toUpperCase()).join(' + ')}, nothing else`, 'Recorded separately from normal Quick Play (no PB, stats or achievements)']);
   return `<div class="mg-row mg-sec ${S.cls}"><div class="mg-stack">${arts}</div>
-    <div class="mg-txt"><small class="mg-tag">SECRET RUN · ADVANCED ${S.from}</small><b class="mg-name">${S.name}</b><q>${S.fl}</q>
+    <div class="mg-txt"><small class="mg-tag">SECRET RUN · ADVANCED ${S.from.replace(/^THE /, '')}</small><b class="mg-name"${S.col ? ` style="color:${S.col}"` : ''}>${S.name}</b><q>${S.fl}</q>
       <ul>${rules.map(r => `<li>${r}</li>`).join('')}</ul></div></div>`; }).join('');
 const MG_ORDER = [...DECK, SUN_CARD, JUDGE_CARD, WORLD_CARD, CHARIOT_CARD, ...EV_DECK];
 const MG_ST = {};                                   // 每張卡目前翻到哪一階（1 正位、2 逆位、3 FLIPSIDE、4 ABYSS）
@@ -20843,6 +21020,7 @@ function qpStart(easy){
   qrOutOfLobby();
   if (TC_ARM.on && tcEligible()){ startClimb('qp', tcOpts()); say(tcName()); tcIntro();
     if (climb && climb.lc) qcSys('THE LONG CON: every metre you climb is doubled, and the extra is debt. Spin clears pay it back (10m a line, minis 5m). Enter a new floor still in debt and you lose 1.5x what you owe. The first NEXT piece is sometimes a fake (it flickers to the real one now and then). This run is recorded separately.');
+    if (climb && climb.av) qcSys(ADV[climb.av.k].sys + ' This run is recorded separately.');
     if (climb && climb.sj) qcSys('THE STRAITJACKET: while strapped in you can only rotate one way (clockwise first, no 180). Each spin clear undoes a strap; undo all 5 to ESCAPE: +15m per floor number and 20 seconds of free rotation, then you are strapped back in the other direction. This run is recorded separately.');
     if (climb && climb.ha) qcSys('THE MAGNUM OPUS: you can only afford four kinds of pieces (your PALETTE). Spin-clear once with every piece on it (O is free) to finish a MASTERPIECE: +10m per floor number, then a new palette. This run is recorded separately.');
     return; }
@@ -20865,16 +21043,18 @@ const HA_MODS = ['nohold', 'allspin'];
 const SJ_MODS = ['messy', 'doublehole', 'allspin'];
 const sjEligible = () => pickedMods.size === 3 && SJ_MODS.every(m => pickedMods.has(m));
 const haEligible = () => pickedMods.size === 2 && HA_MODS.every(m => pickedMods.has(m));
-const tcKindNow = () => tcEligible0() ? 'tc' : lcEligible() ? 'lc' : haEligible() ? 'ha' : sjEligible() ? 'sj' : '';
+const advKindNow = () => { if ([...pickedMods].some(m => !DECK.some(c => c.base === m))) return ''; const k = ADV_BY[qpComboName(pickedMods)] || ''; return k === 'ns' && !duoMate ? '' : k; };   // NO SAFETY NET 要真的有隊友
+const tcKindNow = () => tcEligible0() ? 'tc' : lcEligible() ? 'lc' : haEligible() ? 'ha' : sjEligible() ? 'sj' : advKindNow();
 const tcEligible = () => TC_ARM.on ? tcKindNow() === TC_ARM.kind : !!tcKindNow();          // 已經開著：卡組還是同一套才算
 const LC_SP = () => ({ els: tcCards(LC_MODS), name: 'THE LONG CON', fl: 'Everyone gets paid. For a while.' + (lcBest() ? ` · BEST ${Math.floor(lcBest().alt || 0)}M` : ''), cls: 'cb-lc', arm: true });
 const HA_SP = () => ({ els: tcCards(HA_MODS), name: 'THE MAGNUM OPUS', fl: 'Four colours are all you can afford.' + (haBest() ? ` · BEST ${Math.floor(haBest().alt || 0)}M` : ''), cls: 'cb-ha', arm: true });
 const SJ_SP = () => ({ els: tcCards(SJ_MODS), name: 'THE STRAITJACKET', fl: 'Get out, if you can.' + (sjBest() ? ` · BEST ${Math.floor(sjBest().alt || 0)}M` : ''), cls: 'cb-sj', arm: true });
-const tcName = () => TC_ARM.kind === 'lc' ? 'THE LONG CON' : TC_ARM.kind === 'ha' ? 'THE MAGNUM OPUS' : TC_ARM.kind === 'sj' ? 'THE STRAITJACKET' : 'A TRUE CLASSIC';
-const tcSp = () => TC_ARM.kind === 'lc' ? LC_SP() : TC_ARM.kind === 'ha' ? HA_SP() : TC_ARM.kind === 'sj' ? SJ_SP() : undefined;
-const tcOpts = () => TC_ARM.kind === 'lc' ? { longcon: true } : TC_ARM.kind === 'ha' ? { hunger: true } : TC_ARM.kind === 'sj' ? { jacket: true } : { classic: true };
+const tcName = () => ADV[TC_ARM.kind] ? ADV[TC_ARM.kind].name : TC_ARM.kind === 'lc' ? 'THE LONG CON' : TC_ARM.kind === 'ha' ? 'THE MAGNUM OPUS' : TC_ARM.kind === 'sj' ? 'THE STRAITJACKET' : 'A TRUE CLASSIC';
+const ADV_SP = k => ({ els: tcCards(DECK.filter(c => pickedMods.has(c.base)).map(c => c.base)), name: ADV[k].name, fl: ADV[k].fl + (advBest(k) ? ` · BEST ${Math.floor(advBest(k).alt || 0)}M` : ''), cls: 'cb-' + k, arm: true });
+const tcSp = () => ADV[TC_ARM.kind] ? ADV_SP(TC_ARM.kind) : TC_ARM.kind === 'lc' ? LC_SP() : TC_ARM.kind === 'ha' ? HA_SP() : TC_ARM.kind === 'sj' ? SJ_SP() : undefined;
+const tcOpts = () => ADV[TC_ARM.kind] ? { ['adv_' + TC_ARM.kind]: true } : TC_ARM.kind === 'lc' ? { longcon: true } : TC_ARM.kind === 'ha' ? { hunger: true } : TC_ARM.kind === 'sj' ? { jacket: true } : { classic: true };
 // 進階模式開局時盤面中間的大字
-function tcIntro(){ const L = climb && climb.lc ? ['THE LONG CON', '#ffd36a', 'CLIMB ×2 · PAY YOUR DEBT WITH SPINS', 'DO NOT TRUST THE NEXT PIECE'] : climb && climb.sj ? ['THE STRAITJACKET', '#c9b6ff', 'CLOCKWISE ONLY · NO 180', 'SPIN-CLEAR 5 TIMES TO ESCAPE'] : climb && climb.ha ? ['THE MAGNUM OPUS', '#efe6d2', 'PALETTE ' + climb.ha.pal.join(' '), 'SPIN-CLEAR WITH EACH PIECE FOR A MASTERPIECE'] : null; if (!L) return;
+function tcIntro(){ const L = climb && climb.av ? [ADV[climb.av.k].name, ADV[climb.av.k].col].concat(ADV[climb.av.k].intro(climb.av)) : climb && climb.lc ? ['THE LONG CON', '#ffd36a', 'CLIMB ×2 · PAY YOUR DEBT WITH SPINS', 'DO NOT TRUST THE NEXT PIECE'] : climb && climb.sj ? ['THE STRAITJACKET', '#c9b6ff', 'CLOCKWISE ONLY · NO 180', 'SPIN-CLEAR 5 TIMES TO ESCAPE'] : climb && climb.ha ? ['THE MAGNUM OPUS', '#efe6d2', 'PALETTE ' + climb.ha.pal.join(' '), 'SPIN-CLEAR WITH EACH PIECE FOR A MASTERPIECE'] : null; if (!L) return;
   setTimeout(() => { if (climb && !climb.over) clearMsg = { lines: [{ text: L[0], color: L[1], size: 'lg' }, { text: L[2], color: '#fff3c4', size: 'sm' }, { text: L[3], color: '#fff3c4', size: 'sm' }], t: performance.now() }; }, 300); }
 const tcBest = () => { try { return JSON.parse(localStorage.getItem('bp:tcBest') || 'null'); } catch(e){ return null; } };
 function tcRecord(){
@@ -20942,7 +21122,7 @@ function tcArm(on){
   else { tcRevealHide(); sfxEv('cardsel', 'card_select'); }
   tcStartLabel();
 }
-function tcStartLabel(){ const sb = $('modStart'); if (!sb) return; sb.classList.toggle('tc', TC_ARM.on); sb.classList.toggle('lc', TC_ARM.on && TC_ARM.kind === 'lc'); sb.classList.toggle('ha', TC_ARM.on && TC_ARM.kind === 'ha'); sb.classList.toggle('sj', TC_ARM.on && TC_ARM.kind === 'sj'); const q = $('qpCombo'); if (q && TC_ARM.on) q.textContent = '"' + tcName() + '"'; }
+function tcStartLabel(){ const sb = $('modStart'); if (!sb) return; sb.classList.toggle('tc', TC_ARM.on); sb.classList.toggle('lc', TC_ARM.on && TC_ARM.kind === 'lc'); sb.classList.toggle('ha', TC_ARM.on && TC_ARM.kind === 'ha'); sb.classList.toggle('sj', TC_ARM.on && TC_ARM.kind === 'sj'); if (TC_ARM.on && ADV[TC_ARM.kind]) sb.dataset.adv = TC_ARM.kind; else delete sb.dataset.adv; const q = $('qpCombo'); if (q && TC_ARM.on) q.textContent = '"' + tcName() + '"'; }
 const tcBlocked = () => document.body.classList.contains('qpres') || document.body.classList.contains('qpinres') || document.body.classList.contains('qpg') || document.body.classList.contains('game') || screen !== 'modsel' || (typeof QR !== 'undefined' && QR.inline);   // 結算頁／對戰中不開揭示（狀態留著，AGAIN 一樣是 classic）
 // renderModSel／切頁之後：卡組不再是 NO HOLD＋GRAVITY 就自動取消；還在的話把揭示畫面補回來
 function tcSync(){
@@ -21052,6 +21232,10 @@ function qpShowResult(reason, info){
   $('qrFl').innerHTML = `<s>F</s>${fl.n}`; $('qrFlSub').textContent = fl.name;
   $('qrCsp').innerHTML = `<s>CSP</s>${c.cspPeak || c.csp || 1}`;
   $('qrCspSub').textContent = `${clockText(c.elapsed)} · ${(teamPieces() / Math.max(c.elapsed / 1000, .001)).toFixed(2)} PPS`;
+  if (c.av){ const A = ADV[c.av.k], b = advBest(c.av.k) || {}, r = A.result(c.av);   // 其餘進階模式：成績另外記
+    $('qrWkL').textContent = A.name + ' · ' + r[0]; $('qrWk').innerHTML = String(r[1]);
+    sub.classList.toggle('pb', c.alt > 0 && c.alt >= (b.alt || 0));
+    sub.textContent = [r[2], c.av.earned ? `+${Math.round(c.av.earned)}M EARNED` : '', `BEST ${Math.floor(b.alt || 0)}M`].filter(Boolean).join(' · '); }
   if (c.sj){ const b = sjBest() || {}, J = c.sj;                           // THE STRAITJACKET：成績另外記
     $('qrWkL').textContent = 'THE STRAITJACKET · ESCAPES'; $('qrWk').innerHTML = String(J.esc);
     sub.classList.toggle('pb', c.alt > 0 && c.alt >= (b.alt || 0));
