@@ -14440,20 +14440,21 @@ const ADV = {
     hud: v => ['LEVEL ' + advLeft(v).toFixed(0) + 'S', [String(v.lv), ' / ' + (v.sec + 1) * 100], advHot(v) ? '#ff6070' : v.lv % 100 === 99 ? '#ffb060' : '#9fb0ff'],
     result: v => ['LEVEL', v.lv, `${v.sec} SECTION${v.sec === 1 ? '' : 'S'}${v.dead ? ' · TORIKAN' : ''}`],
     rules: ['Gravity is 20G from the first piece', 'LEVEL: +1 per piece, +1 per line cleared; it stops at x99 until you clear a line', 'Every 100 levels is a section with a 70 second limit: miss it and the run ends (TORIKAN)', 'Clear a section: +10 m × your floor number', 'Each section shortens the lock delay by 40 ms (500 ms down to 180 ms)'] },
-  // EMPEROR'S DECADENCE → WHILE ROME BURNS：盤面畫一條 9 列的線；每 20 秒要在堆疊超過這條線時消一次行（進貢），沒做到扣高度。沒有額外獎勵
+  // EMPEROR'S DECADENCE → WHILE ROME BURNS：盤面畫一條進貢線（1 樓 9 列，每層 +1）；每 20 秒要在堆疊超過這條線時消一次行（進貢），沒做到扣高度。沒有額外獎勵
   rb: { combo: "Emperor's Decadence", name: 'WHILE ROME BURNS', fl: 'The emperor expects tribute.', col: '#f0c060',
-    EVERY: 20000, LINE: 9,
+    EVERY: 20000,
+    line: () => Math.min(16, 8 + floorOf(climb.alt).n),                   // 1 樓 9 列，每上一層 +1，最高 16 列（20 列的盤面再高就沒地方轉了）
     init: () => ({ peak: 0, paid: 0, due: 25000, h: 0 }),
-    intro: () => ['STACK ABOVE THE LINE AND CLEAR · EVERY 20 SECONDS', 'MISS IT AND YOU LOSE ALTITUDE'],
-    sys: 'WHILE ROME BURNS: a line is drawn 9 rows up the board. A TRIBUTE is any line clear made while your stack reaches that line. You must pay one every 20 seconds; miss it and you lose 8m per floor number, then the timer restarts.',
+    intro: () => ['STACK ABOVE THE LINE AND CLEAR · EVERY 20 SECONDS · THE LINE RISES EACH FLOOR', 'MISS IT AND YOU LOSE ALTITUDE'],
+    sys: 'WHILE ROME BURNS: a line is drawn on the board: 9 rows up on floor 1, one row higher on every floor after that (16 at most). A TRIBUTE is any line clear made while your stack reaches that line. You must pay one every 20 seconds; miss it and you lose 8m per floor number, then the timer restarts.',
     tick(v){ v.h = advStackH(); if (climb.elapsed < v.due) return; const loss = 8 * floorOf(climb.alt).n, f0 = floorOf(climb.alt).n;
       climb.bonusRem = 0; climb.alt = Math.max(0, climb.alt - loss); const f1 = floorOf(climb.alt).n; if (f1 < f0) floorAgain(FLOORS[f1 - 1], true);
       v.lost = (v.lost || 0) + loss; v.due = climb.elapsed + ADV.rb.EVERY; advFail(v, 'NO TRIBUTE', `−${loss} M`); },
-    lock(v, res){ const h = advStackH() + (res.cleared || 0); v.h = advStackH(); v.peak = Math.max(v.peak, h); if (!res.cleared || h < ADV.rb.LINE) return;
+    lock(v, res){ const h = advStackH() + (res.cleared || 0); v.h = advStackH(); v.peak = Math.max(v.peak, h); if (!res.cleared || h < ADV.rb.line()) return;
       v.paid++; v.due = climb.elapsed + ADV.rb.EVERY; say('TRIBUTE PAID'); },
-    hud: v => ['TRIBUTE ' + advLeft(v).toFixed(0) + 'S', [(v.h || 0) >= ADV.rb.LINE ? 'READY' : `${v.h || 0} / ${ADV.rb.LINE}`, (v.h || 0) >= ADV.rb.LINE ? '' : ' ROWS'], advHot(v) ? '#ff6070' : (v.h || 0) >= ADV.rb.LINE ? '#f0c060' : '#9a8f7a'],
+    hud: v => ['TRIBUTE ' + advLeft(v).toFixed(0) + 'S', [(v.h || 0) >= ADV.rb.line() ? 'READY' : `${v.h || 0} / ${ADV.rb.line()}`, (v.h || 0) >= ADV.rb.line() ? '' : ' ROWS'], advHot(v) ? '#ff6070' : (v.h || 0) >= ADV.rb.line() ? '#f0c060' : '#9a8f7a'],
     result: v => ['TRIBUTES', v.paid, `${v.fails || 0} MISSED${v.lost ? ` (−${Math.round(v.lost)}M)` : ''} · PEAK HEIGHT ${v.peak}`],
-    rules: ['A line is drawn 9 rows up the board', 'A TRIBUTE is any line clear made while your stack reaches that line', 'You must pay one every 20 seconds', 'Miss it: you lose 8 m × your floor number, and the timer restarts'] },
+    rules: ['A line is drawn on the board: 9 rows up on floor 1, one row higher for every floor after that (16 rows at most)', 'A TRIBUTE is any line clear made while your stack reaches that line', 'You must pay one every 20 seconds', 'Miss it: you lose 8 m × your floor number, and the timer restarts'] },
   // DIVINE MASTERY → APOTHEOSIS：每 12 秒要挖到垃圾行，否則天罰
   ap: { combo: 'Divine Mastery', name: 'APOTHEOSIS', fl: 'Be cleansed, or be struck down.', col: '#bfe6ff',
     EVERY: 12000,
@@ -14529,8 +14530,8 @@ function advRecord(){ const k = climb.av.k, b = advBest(k) || {}; try { localSto
 function advLock(res){ const v = climb.av, A = ADV[v.k]; if (A.lock && !climb.over) A.lock(v, res); }
 // THE SINKING：天花板線（盤面座標）
 function advDrawSink(){
-  { const v = climb && climb.av; if (v && v.k === 'rb' && !climb.over){                 // WHILE ROME BURNS：9 列的進貢線（堆疊碰到線就亮）
-    const y = (H - ADV.rb.LINE) * cell, on = (v.h || 0) >= ADV.rb.LINE, hot = advHot(v); ctx.save();
+  { const v = climb && climb.av; if (v && v.k === 'rb' && !climb.over){                 // WHILE ROME BURNS：進貢線（堆疊碰到線就亮）
+    const y = (H - ADV.rb.line()) * cell, on = (v.h || 0) >= ADV.rb.line(), hot = advHot(v); ctx.save();
     ctx.fillStyle = hot ? 'rgba(255,96,112,.9)' : on ? 'rgba(240,192,96,.95)' : 'rgba(240,192,96,.45)'; ctx.fillRect(0, y - Math.max(2, cell * .07), W * cell, Math.max(2, cell * .07));
     if (on){ ctx.fillStyle = 'rgba(240,140,40,.10)'; ctx.fillRect(0, 0, W * cell, y); } ctx.restore(); return; } }
   const v = climb && climb.av; if (!v || v.k !== 'sk' || !v.rows || climb.over) return;
