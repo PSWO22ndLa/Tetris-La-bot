@@ -11492,14 +11492,14 @@ function dcdAfterRotate(){
    只留最近一局（記憶體裡，重新整理就沒了）；房間／RIVALS／競速不錄；TL 只有最後一回合；沒有聲音。
    畫面上照官方 replaytag：queue.png (2,294,396,77)，貼在盤面右上（往下半格）。 */
 var RP_REC = null, RP_LAST = null, RP_OPENING = false;   // var：sfxEv 在這行執行前就可能被呼叫
-const RP_KEYS = ['elapsed', 'lines', 'pieces', 'score', 'sent', 'recv', 'garbCleared', 'alt', 'csp', 'blvl', 'blLines', 'inputs', 'zenLv', 'zenProg', 'fire', 'cstreak', 'acs', 'kos', 'gravity', 'bonusRem', 'hyper'];
+const RP_KEYS = ['snowLines', 'snowN', 'elapsed', 'lines', 'pieces', 'score', 'sent', 'recv', 'garbCleared', 'alt', 'csp', 'blvl', 'blLines', 'inputs', 'zenLv', 'zenProg', 'fire', 'cstreak', 'acs', 'kos', 'gravity', 'bonusRem', 'hyper'];
 function rpBegin(kind, opts){
   if (RP_OPENING) return;
   const L = RP_LAST;                                                        // TL 下一回合（keepScore）：接在同一份回放後面，整場一份
   if (kind === 'league' && opts && opts.keepScore && L && L.kind === 'league' && L.frames.length && !L.saved){
     if (RP_SAVE_T) { clearTimeout(RP_SAVE_T); RP_SAVE_T = 0; }
     L.done = false; L.off = L.frames[L.frames.length - 1].t + 1500; L.acc = 1e9; RP_REC = L; return; }
-  RP_REC = (opts && (opts.room || opts.lv || opts.race)) || (typeof LOCAL_P !== 'undefined' && LOCAL_P) || (kind === 'practice' && ['tut', 'drill'].includes(opts && opts.sub)) ? null : { kind, opts: { ...opts }, frames: [], acc: 1e9, done: false, off: 0, at: Date.now() };
+  RP_REC = (opts && (opts.room || opts.lv || opts.race)) || (typeof LOCAL_P !== 'undefined' && LOCAL_P) || (kind === 'practice' && ['tut', 'drill'].includes(opts && opts.sub)) ? null : { kind, opts: { ...opts, ...(kind === 'qp' && !(opts && opts.custom) ? { rpMods: [...pickedMods] } : {}) }, frames: [], acc: 1e9, done: false, off: 0, at: Date.now() };   // rpMods：QP 的 mod 不在 opts 裡（讀大廳選的卡），回放要記下來，不然用當下大廳的卡重開
 }
 function rpSnap(){
   const R = RP_REC, g = grid(), last = R.frames[R.frames.length - 1], now = performance.now();
@@ -11509,6 +11509,7 @@ function rpSnap(){
   R.frames.push({ t: (R.off || 0) + climb.elapsed, sc: climb.me && climb.opp ? [climb.me.score, climb.opp.score] : null, g: same ? last.g : g.slice(), a: active ? [active.type, active.rot, active.x, active.y] : null, h: holdType, hu: holdUsed, q: queue.slice(0, 7), c: combo, b: b2b, st,
     m: clearMsg ? { lines: clearMsg.lines, age: now - clearMsg.t, dupe: clearMsg.dupe, keep: clearMsg.keep } : null,
     pd: (climb.pending || []).map(e => [e.lines, now - e.t]), sh: SHOUT_L.map(e => [e.k, e.txt, now - e.t]),
+    ...(climb.snow ? { sw: W, shh: H, sv: climb.vis } : {}),             // 雪球：盤面會長大，每幀記尺寸（h 已經是 HOLD，不能用）
     ob: ob ? (last && last.ob && last.ob.length === ob.length && last.ob.every((v, i) => v === ob[i]) ? last.ob : ob.slice()) : null });
 }
 function rpRecTick(dt){
@@ -11518,6 +11519,7 @@ function rpRecTick(dt){
   if (R.frames.length < 60000) rpSnap();
 }
 function rpApply(f){
+  if (f.sw && (f.sw !== W || f.shh !== H)){ W = f.sw; H = f.shh; climb.vis = f.sv; frames = [new Uint8Array(W * H)]; fi = 0; syncVisible(); $('height').value = String(H); fit(); }   // 雪球：照那一幀的盤面大小
   const g = grid(), now = performance.now(); if (f.g.length === g.length) g.set(f.g);
   active = f.a ? { type: f.a[0], rot: f.a[1], x: f.a[2], y: f.a[3], hy: f.a[3] } : null;
   holdType = f.h; holdUsed = f.hu; queue = f.q.slice(); combo = f.c; b2b = f.b; Object.assign(climb, f.st);
@@ -11619,8 +11621,10 @@ function rpOpen(R0, back){
   const R = R0 || RP_LAST; if (!R){ say('NO REPLAY YET — FINISH A GAME FIRST'); return false; }
   for (const id of ['tlRes', 'soloRes']){ const e = $(id); if (e){ e.classList.remove('on'); if (id === 'soloRes') e.className = ''; } }
   RP_OPENING = true;
-  try { if (climb) $('climbStop').onclick(); if (mode !== 'sim') setMode('sim'); if (typeof setScreen === 'function') try { setScreen('edit'); } catch(e){} startClimb(R.kind, { ...R.opts, keepScore: undefined }); }
-  finally { RP_OPENING = false; }
+  const keepMods = [...pickedMods], rm = R.opts && R.opts.rpMods;     // 用那一局的 mod 開（雪球的盤面大小、徽章、規則都跟著 mod）
+  try { if (climb) $('climbStop').onclick(); if (mode !== 'sim') setMode('sim'); if (typeof setScreen === 'function') try { setScreen('edit'); } catch(e){}
+    if (rm){ pickedMods.clear(); rm.forEach(m => pickedMods.add(m)); } startClimb(R.kind, { ...R.opts, keepScore: undefined }); }
+  finally { RP_OPENING = false; if (rm){ pickedMods.clear(); keepMods.forEach(m => pickedMods.add(m)); } }
   if (!climb) return false;
   climb.cd = null; climb.goT = 0; climb.cdSong = undefined; climb.floorToast = null; boardFx(null); tlOvClear();
   climb.rp = { R, t: R.frames[0].t, i: 0, speed: 1, playing: true, dur: R.frames[R.frames.length - 1].t, back: back || null, end: 'end' };
