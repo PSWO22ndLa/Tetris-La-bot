@@ -14514,7 +14514,7 @@ const ADV = {
     result: v => ['PIECES USED', v.used, `${v.back} RETURNED${v.dead ? ' · OUT OF RATIONS' : ''}`],
     rules: ['You start with 45 pieces; every piece you place uses one', 'Every line you clear returns one piece', 'Every new floor you reach adds 25', 'Run out and the run ends'] },
 };
-const ADV_LIVE = ['vl'];                                              // 一個一個上線：還在調的模式不開放
+const ADV_LIVE = ['vl', 'fr'];                                              // 一個一個上線：還在調的模式不開放
 const ADV_BY = Object.fromEntries(ADV_LIVE.map(k => [ADV[k].combo, k]));
 const advBest = k => { try { return JSON.parse(localStorage.getItem('bp:advBest:' + k) || 'null'); } catch(e){ return null; } };
 function advRecord(){ const k = climb.av.k, b = advBest(k) || {}; try { localStorage.setItem('bp:advBest:' + k, JSON.stringify({ alt: Math.max(b.alt || 0, climb.alt || 0) })); } catch(e){} }
