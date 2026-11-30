@@ -10635,6 +10635,9 @@ function is20G(){
 let lastWasRotation = false, lastKick = -1, combo = -1, b2b = -1, lastClear = '';
 let spawnSeq = 0;                           // 每生成一顆 +1（DEMO 用來判斷換新的一顆了）
 let clutchArm = false, clutchN = 0;
+const clutchOn = () => !(climb && climb.tc) && (!climb || !climb.custom || climb.custom.clutch !== false);
+// 官方 nolockout：40 LINES／BLITZ／ZEN／自訂房預設都關掉 lock out；QP（zenith）跟 TETRA LEAGUE 是開的
+const lockoutOn = () => !!climb && !climb.over && !(climb.tc) && !isZen() && (climb.custom ? climb.custom.nolockout === false : (climb.kind === 'qp' || climb.kind === 'league'));
 let finIn0 = 0, finSoft = false;   // Elegance：這顆生成時的按鍵數、有沒有用過軟降   // 上一顆有消行 → 這次生成被擋住可以 clutch；連續次數
 let clearMsg = null;                       // { lines:[{text,color,size}], t }
 
@@ -10906,28 +10909,33 @@ function reqNext(){
   while (((sunHas('noI') && /^I5?$/.test(t)) || (sunHas('noT') && t === 'T')) && k++ < 60) t = nextBag();
   return oCap(t);
 }
-function spawn(type){
+function spawn(type, fromHold){
   syncVisible();
   const a = { type, rot:spawnRotOf(type), x: (W === 10 && PIECE_ORDER.includes(type)) ? (type === 'O' ? 4 : 3) : Math.floor((W - (SHAPES[type].s || (type === 'I' ? 4 : type === 'O' ? 2 : 3))) / 2), y: Math.max(0, H - VISIBLE - 2) };
-  // Clutch Clear（TETR.IO Beta 1.5.0，tetris.wiki/Tetrio）：只有「這顆消了行、下一顆卻生成在方塊裡（block out）」時才觸發，
-  // 下一顆被推到疊塊上方繼續玩；沒消行時出生點（叉叉）被擋住就直接 block out
+  // Clutch Clear，照官方 ConsiderBlockout（tetrio.js）：
+  //   出生位置合法 → clutchCount 歸零。
+  //   被擋住、而且「上一次鎖定有消行」（lastwasclear，換 HOLD 不會清掉）、clutch 沒關 → 一格一格往上推到合法為止，clutchCount++；
+  //   推不出來或條件不符 → block out。HOLD 換出來的那顆（官方第二個參數）不加次數、不出字，聲音 0.6 倍。
+  // 推上去之後如果整顆鎖在可視範圍以上＝lock out，見 lockPiece。
   if (climb && climb.tc){                                               // 原版出生位置：最上面那一列、靠中間（I 佔第 4–7 欄，其他以第 6 欄為中心）
     const cs = SHAPES[type][a.rot & 3], mx = Math.min(...cs.map(c => c[0])), my = Math.min(...cs.map(c => c[1]));
     a.x = (type === 'I' ? 3 : 4) - mx; a.y = (H - VISIBLE) - my; climb.tc.softLock = !!(held.soft || held.drop); climb.tc.push = 0; }
   if (!fits(a)){
-    const canClutch = clutchArm && !(climb && climb.tc) && (!climb || !climb.custom || climb.custom.clutch !== false);
-    if (canClutch){ while (!fits(a) && a.y > 0) a.y--; }
-    if (!canClutch || !fits(a) || !cellsOf(a).every(([, y]) => y >= 0)){
-      clutchArm = false; clutchN = 0;
+    const canClutch = clutchArm && clutchOn();
+    let ok = false;
+    if (canClutch){ const y0 = a.y; while (a.y > 0){ a.y--; if (fits(a)){ ok = true; break; } } if (!ok) a.y = y0; }
+    if (!ok){
+      clutchN = 0;
       if (climb && !climb.over){ endClimb('block out'); return; }
       say('Spawn blocked (block out)'); active = null; draw(); return;
     }
-    clutchN++;
+    if (!fromHold) clutchN++;
     const CN = ['', 'CLUTCH', 'DOUBLE CLUTCH', 'TRIPLE CLUTCH', 'QUAD CLUTCH', 'PENTA CLUTCH', 'HEXA CLUTCH', 'HEPTA CLUTCH', 'OCTA CLUTCH', 'ENNEA CLUTCH', 'DECA CLUTCH'];
-    shout('clutch', CN[clutchN] || 'CLUTCH X' + clutchN);                // 官方 fx("clutch")：盤面頂上的字（1＝CLUTCH、2–10＝DOUBLE…DECA CLUTCH、之後 CLUTCH X n）
-    sfxEv('clutch', 'clutch');                                        // 官方：clutch 音
-  } else if (clutchArm) clutchN = 0;
-  clutchArm = false;
+    if (!fromHold) shout('clutch', CN[clutchN] || 'CLUTCH X' + clutchN);  // 官方 fx("clutch")：1＝CLUTCH、2–10＝DOUBLE…DECA CLUTCH、之後 CLUTCH X n
+    { const semis = Math.min(12, Math.max(0, clutchN - 1)), vol = fromHold ? .6 : 1;   // 官方：音高 1.05946^(n-1)（每次高半音），最高 2 倍
+      const quiet = opt('oNoSound') || RP_OPENING || (climb && climb.rp) || sfxMap().clutch;   // 靜音／回放／自訂音效 → 交給 sfxEv 判斷
+      if (!(semis && !quiet && sfxPitch('clutch', vol, semis))) sfxEv('clutch', 'clutch', vol); }
+  } else if (!fromHold) clutchN = 0;
   a.hy = a.y; active = a; gravAcc = 0; lockTimer = 0; lockResets = 0; rotResets = 0; sinceSpawn = 0; lastWasRotation = false; spawnSeq++;
   finIn0 = climb ? (climb.inputs || 0) : 0; finSoft = false;
   if (climb && climb.tut) climb.tut.inp0 = climb.inputs || 0;
@@ -10981,7 +10989,7 @@ function doHold(){
   if (climb && climb.run) climb.run.hold = true;
   if (!ihsSkip) sfxEv('hold', 'hold');
   const sk = ihsSkip; ihsSkip = true;
-  try { if (holdType){ const t = holdType; holdType = cur; spawn(t); }
+  try { if (holdType){ const t = holdType; holdType = cur; spawn(t, true); }
   else { holdType = cur; spawnNext(); } } finally { ihsSkip = sk; }
   if (pTrack) pTrack.held = true; duoPrEv('hold', 1);
   holdUsed = !ruleOf('infhold');
@@ -11218,7 +11226,12 @@ function lockPiece(){
   if (TC()){ if (clearedYs.length && !climb.over) tcClrAnim(preG, clearedYs, r.cleared); }
   else clearedYs.forEach((y, i) => opExplodeLine(y, clearedVals[i]));        // 官方 RemoveLinesFromStack → ExplodeLine（每行）
   if (climb && !climb.over && (hasMod('dice') || sunHas('cdelay')) && clearedYs.length) clrAnimStart(preG, clearedYs, lockInfo.cells, isAb('dice') ? 3000 : isFs('dice') ? 2000 : 1150);
-  if (lockedOut) push('Lock out', '#ef4b4b', 'sm');
+  // 官方 _InternalLockout：整顆鎖在可視範圍以上＝lock out。這一手有消行而且 clutch 沒關 → 不死，出 CLUTCH；否則直接結束。
+  let lockDead = false;
+  if (lockedOut){
+    if (lockoutOn()){ if (r.cleared > 0 && clutchOn()){ push('Clutch', '#ffe87f', 'sm'); lines[lines.length - 1].k = 'clutch'; shout('clutch', 'CLUTCH'); sfxEv('clutch', 'clutch'); } else { push('Lock out', '#ef4b4b', 'sm'); lockDead = true; } }
+    else push('Lock out', '#ef4b4b', 'sm');
+  }
   lastClear = parts.join(' · ');
   // All-Spin 系列（Magician／Warlock）：上一個動作的文字一直留著（實機 wiki：Action text persists），方便看下一步會不會重複
   { const at = opt('oActText');                                       // 官方 ACTION TEXT：ALL／SOME（只留 spin、quad、B2B、PC）／OFF
@@ -11230,7 +11243,8 @@ function lockPiece(){
   say(lastClear || 'Placed');
 
   if (rec && rec.mode === 'step') recCapture(true);   // 鎖定與消行結果一定收
-  clutchArm = r.cleared > 0;                                         // 下一顆生成若被擋住 → Clutch Clear
+  clutchArm = r.cleared > 0;                                         // 官方 lastwasclear：到下一次鎖定前都有效
+  if (lockDead && climb && !climb.over){ endClimb('lock out'); draw(); return; }
   climbOnLock({ cleared:r.cleared, spin, b2b, prevB2b, combo, garb: garbRows, cols: lockCols, pc: isPC, ...lockInfo });
   if (climb && !climb.over && climb.sprintDone){ climb.lines = Math.min(raceLines(), climb.lines); finishSolo(true); draw(); return; }
   holdUsed = hasMod('nohold') || hasMod('ascetic');
