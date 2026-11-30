@@ -7309,14 +7309,14 @@ function drawPcBig(){
   SHOUT_L = SHOUT_L.filter(e => now - e.t < SHOUTS[e.k].dur);
   for (const e of SHOUT_L){
     const S = SHOUTS[e.k], age = now - e.t, K = shKey(S.keys, ftBez(...S.ez, Math.min(1, age / S.dur)));
-    const fs = S.size / 30 * cellUI, lines = e.txt.split('\n'), lh = fs * 1.05, bw = Math.max(W * cell, 10 * cellUI);   // 雪球：字照一般盤面大小，寬度上限也照 10 格
+    const tc = Math.min(cell, cellUI * 1.2), fs = S.size / 30 * tc, lines = e.txt.split('\n'), lh = fs * 1.05, bw = Math.max(W * cell, 10 * cellUI);   // 雪球：官方影片量起來，ALL CLEAR 約是一般盤面的 1.2 倍（一般盤面 cellUI＝cell）
     const yy = S.y === 't-1' ? (H - VISIBLE - 1) * cell : mid + (K.y ?? S.y) * cell;
     const put = (col, alpha, sx, sy, rot, wt, ls) => {
       ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, alpha)); ctx.translate(cx, yy); if (rot) ctx.rotate(rot); ctx.scale(sx, sy);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.round(Math.max(100, Math.min(900, wt)) / 100) * 100} ${fs}px ${CANVAS_FONT}`; ctx.fillStyle = col;
-      try { ctx.letterSpacing = `${(ls || 0) / 30 * cellUI}px`; } catch(err){}
+      try { ctx.letterSpacing = `${(ls || 0) / 30 * tc}px`; } catch(err){}
       lines.forEach((t, i) => { const w = ctx.measureText(t).width, z = Math.min(1, (bw * (ls ? 2.2 : .96)) / Math.max(1, w));   // 放不下就縮（字距拉開的那種可以超出盤面到兩側欄位）
-        ctx.save(); ctx.translate((ls || 0) / 60 * cellUI, (i - (lines.length - 1) / 2) * lh); ctx.scale(z, z); ctx.fillText(t, 0, 0); ctx.restore(); });
+        ctx.save(); ctx.translate((ls || 0) / 60 * tc, (i - (lines.length - 1) / 2) * lh); ctx.scale(z, z); ctx.fillText(t, 0, 0); ctx.restore(); });
       ctx.restore();
     };
     if (S.sh && age < S.sh.dur){ const Q = shKey(S.sh.keys, ftBez(...S.ez, Math.min(1, age / S.sh.dur))); if (Q.a > 0) put(S.sh.col, Q.a, Q.sx, Q.sx, 0, 700, 0); }
@@ -7381,7 +7381,9 @@ function drawFloorToastAt(c, t, cx, top, cellPx, maxW){
 function drawFloorToast(){
   const t = climb.floorToast; if (!t) return;
   const top = (H - VISIBLE) * cell;
-  if (!drawFloorToastAt(ctx, t, W * cell / 2, top, Math.min(cell, VISIBLE * cell / 18), W * cell * .96)) climb.floorToast = null;
+  const snowT = climb.snow && W < 10;                                    // 雪球小盤面：樓層字照官方影片約是一般盤面的 1.4 倍，可以比盤面寬一點
+  const cp = snowT ? Math.min(cell, cellUI * 1.4) : Math.min(cell, VISIBLE * cell / 18), top2 = snowT ? top + .36 * VISIBLE * cell - 5 * cp : top;   // 雪球：兩行字的中心放在盤面高度 36% 處（官方影片）
+  if (!drawFloorToastAt(ctx, t, W * cell / 2, top2, cp, W * cell * (snowT ? 1.15 : .96))) climb.floorToast = null;
 }
 // 左側高度尺：每 5m 一刻、每 25m 標數字，跟著高度捲動
 function drawRuler(X = ctx, CS = cell, S = climb){
