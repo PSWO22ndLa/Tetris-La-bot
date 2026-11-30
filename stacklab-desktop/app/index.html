@@ -11992,7 +11992,7 @@ const qpCat = () => (hasModRaw('sun') || hasModRaw('death')) ? 'ch' : isExpert()
 const QP_REC = { n: { wk:'weekBest', best:'best', fl:'bestFloor', at:'bestAt', log:'qp' }, ex: { wk:'exWeekBest', best:'exBest', fl:'exFloor', at:'exBestAt', log:'exqp' }, ch: { wk:'chWeekBest', best:'chBest', fl:'chFloor', at:'chBestAt', log:'chqp' } };
 const isAllSpin = () => hasMod('allspin') || hasMod('warlock');
 const floorOf = alt => FLOORS.reduce((f,c) => alt >= c.m ? c : f, FLOORS[0]);
-const hasMod = id => !!(climb && (climb.mods.has(id) || (climb.sunMods && climb.sunMods.has(id))));   // THE SUN 的樓層詛咒會暫時借用 nohold／messy／invisible
+const hasMod = id => !!(climb && !(id === 'expert' && climb.noEx) && (climb.mods.has(id) || (climb.sunMods && climb.sunMods.has(id))));   // noEx：WHILE ROME BURNS 拿掉 EXPERT 的規則，但盤面、徽章、音樂照 EXPERT 顯示（那些直接讀 climb.mods）   // THE SUN 的樓層詛咒會暫時借用 nohold／messy／invisible
 // FLIPSIDE 改成「每張逆位卡各自翻」：翻面的卡記成 fs_<逆位id>；'flipside' 只代表「至少有一張翻面」
 const isFs = m => !!(climb && (climb.mods.has('fs_' + m) || (climb.sunMods && climb.sunMods.has('fs_' + m))));   // REQUIEM F9 借用 fs_freefall
 // ABYSS（第 4 層，比 FLIPSIDE 更難）：ab_<逆位id>，一定同時有 fs_<逆位id>（FLIPSIDE 的規則全部保留再加碼）；'abyss' 代表至少一張
@@ -12056,7 +12056,7 @@ function startClimb(kind = 'qp', opts = {}){
   if (climb.opp && opts.keepScore) climb.opp.score = opts.keepScore.opp;
   if (kind === 'qp' && opts.classic) climb.tc = { level: 0, lines: 0, score: 0, push: 0, softLock: false };
   if (kind === 'qp' && opts.hunger){ climb.ha = { pal: [], done: {}, bag: [], works: 0, spins: 0, earned: 0 }; haPalette(true); }   // THE MAGNUM OPUS（本站自創，The Starving Artist 的進階）
-  { const ak = kind === 'qp' && Object.keys(ADV).find(k => opts['adv_' + k]); if (ak) climb.av = Object.assign(ADV[ak].init(), { k: ak, earned: 0 }); }   // 其餘組合的進階模式
+  { const ak = kind === 'qp' && Object.keys(ADV).find(k => opts['adv_' + k]); if (ak){ climb.av = Object.assign(ADV[ak].init(), { k: ak, earned: 0 }); if (ADV[ak].noEx) climb.noEx = true; } }   // 其餘組合的進階模式
   if (typeof sjPad === 'function'){ sjPad.k = null; document.querySelectorAll('#simPad .sjlock').forEach(b => b.classList.remove('sjlock')); }
   if (kind === 'qp' && opts.jacket) climb.sj = { dir: 1, straps: 5, esc: 0, until: 0, spins: 0, earned: 0, freeMs: 0 };   // THE STRAITJACKET（本站自創，The Escape Artist 的進階）
   if (kind === 'qp' && opts.longcon) climb.lc = { debt: 0, borrowed: 0, paid: 0, lost: 0, calls: 0, clean: 0 };   // THE LONG CON（本站自創，The Con Artist 的進階）
@@ -14442,7 +14442,7 @@ const ADV = {
     rules: ['Gravity is 20G from the first piece', 'LEVEL: +1 per piece, +1 per line cleared; it stops at x99 until you clear a line', 'Every 100 levels is a section with a 70 second limit: miss it and the run ends (TORIKAN)', 'Clear a section: +10 m × your floor number', 'Each section shortens the lock delay by 40 ms (500 ms down to 180 ms)'] },
   // EMPEROR'S DECADENCE → WHILE ROME BURNS：盤面畫一條進貢線（1 樓 9 列，每層 +1）；每 20 秒要在堆疊超過這條線時消一次行（進貢），沒做到扣高度。沒有額外獎勵
   rb: { combo: "Emperor's Decadence", name: 'WHILE ROME BURNS', fl: 'The emperor expects tribute.', col: '#f0c060',
-    EVERY: 20000,
+    EVERY: 20000, noEx: true,                                           // 使用者：EXPERT 太難 → 規則拿掉，顯示照舊
     line: () => Math.min(16, 8 + floorOf(climb.alt).n),                   // 1 樓 9 列，每上一層 +1，最高 16 列（20 列的盤面再高就沒地方轉了）
     init: () => ({ peak: 0, paid: 0, due: 25000, h: 0 }),
     intro: () => ['STACK ABOVE THE LINE AND CLEAR · EVERY 20 SECONDS · THE LINE RISES EACH FLOOR', 'MISS IT AND YOU LOSE ALTITUDE'],
