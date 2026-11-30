@@ -21419,7 +21419,8 @@ function fit(){
   //   1600×900 → 28.9px、1920×1080 → 34.9px。本站原本直接塞滿高度（1600×900 時 33–37px），盤面比官方大 15–25%，一眼就看得出比例不對。
   //   只在電腦（滑鼠＋橫向畫面）套用：手機直向照官方算一格只剩 6px，沒辦法玩。
   const off = officialCell();
-  if (off) cell = Math.max(4, Math.min(cell, Math.floor(off * zoom)));
+  // SNOWBALL／PERMAFROST 不套官方格子上限：盤面從 4×4 開始，照官方一格 30px 會縮成一小塊（9d5576a 之前是塞滿畫面）
+  if (off && !(mode === 'sim' && climb && climb.snow)) cell = Math.max(4, Math.min(cell, Math.floor(off * zoom)));
   { const ic = document.getElementById('ingame_chat_container'); if (ic) ic.style.setProperty('--r', off ? (off / 30).toFixed(4) : '1'); }
   draw();
 }
