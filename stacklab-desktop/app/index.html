@@ -377,6 +377,9 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   .chscreen .record_item > .record_extra{ color: rgb(108, 144, 114); }
   .chscreen .record_item > .record_extra > span{ color: rgb(179, 244, 184); }
   #qpfx, #qpbg{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
+  /* 塔背景：每層一張 <img>，捲動只改 transform（交給合成器），不再每格把整張背景重畫到 canvas */
+  #qpbgS{ position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:0; background:#07080c; opacity:var(--bgvisq,1); }
+  #qpbgS[hidden]{ display:none; } #qpbgS img{ position:absolute; left:0; top:0; transform-origin:0 0; will-change:transform; user-select:none; }
   canvas#cv{ position:relative; z-index:1; }
   body.nopad #simPad [data-sim]{ display:none; }   /* 鍵盤玩家：藏掉觸控鍵，只留 REC 跟資訊 */
   #zenTag{ border-radius:0; border:1px solid #4fd1a0; background:#0f2a22; color:#9ff2cf; font:600 14px var(--t-font); letter-spacing:.08em; padding:4px 10px; margin-left:8px; }
@@ -4430,7 +4433,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
 <main>
   <div id="tutBar"><canvas id="tutRef" hidden></canvas><div class="tt"><span id="tutName"></span><i id="tutStep"></i></div><div class="tg" id="tutGoal"></div>
     <div class="tb"><button id="tutHint" aria-pressed="false">HINT</button><button id="tutHintSpd" title="hint demo speed (pieces per second)">0.6 PPS</button><button id="tutList2">LESSONS</button><span class="grow" style="flex:1"></span><button id="tutNext" hidden>NEXT LESSON ›</button></div></div>
-  <div id="stage"><canvas id="qpbg" aria-hidden="true"></canvas><canvas id="qpfx" aria-hidden="true"></canvas><canvas id="cv"></canvas><div id="gameCorner"><div class="gc-row"></div></div><div id="tlScore" aria-live="polite"><b class="n l"></b><i class="s l">0</i><em>-</em><i class="s r">0</i><b class="n r"></b></div></div>
+  <div id="stage"><div id="qpbgS" aria-hidden="true"></div><canvas id="qpbg" aria-hidden="true"></canvas><canvas id="qpfx" aria-hidden="true"></canvas><canvas id="cv"></canvas><div id="gameCorner"><div class="gc-row"></div></div><div id="tlScore" aria-live="polite"><b class="n l"></b><i class="s l">0</i><em>-</em><i class="s r">0</i><b class="n r"></b></div></div>
 
   <div class="gamebar" id="gameBar">
     <b id="gameTitle"></b><button id="zenTag" class="hidden">ZEN <small>TAP TO CHANGE SETTINGS</small></button>
@@ -11795,9 +11798,18 @@ function subFrame(ev){
   if (!(d > 0) || d > 50) return;                                          // 超過 50ms（卡頓、剛開局）交給下一幀照舊處理
   PHYS_T = t; physStep(d);
 }
+// 效能診斷：網址加 ?perf 會在左上角顯示 FPS、最慢一格、每格 JS 花多久。
+// JS 很少但 FPS 低＝卡在畫面合成／GPU；JS 很多＝卡在程式。
+const PERF = { on: /[?&]perf\b/.test(location.search), n: 0, js: 0, worst: 0, t0: 0, last: 0, el: null };
+function perfTick(ts, js){
+  const P = PERF; if (!P.on) return;
+  if (!P.el){ P.el = document.createElement('div'); P.el.style.cssText = 'position:fixed;left:4px;top:4px;z-index:99999;font:12px/1.3 monospace;color:#0f0;background:rgba(0,0,0,.7);padding:3px 6px;pointer-events:none;white-space:pre'; document.body.appendChild(P.el); P.t0 = ts; }
+  if (P.last) P.worst = Math.max(P.worst, ts - P.last); P.last = ts; P.n++; P.js += js;
+  if (ts - P.t0 >= 1000){ P.el.textContent = `FPS ${Math.round(P.n * 1000 / (ts - P.t0))}  worst ${P.worst.toFixed(0)}ms\nJS ${(P.js / P.n).toFixed(1)}ms/frame  DPR ${(window.devicePixelRatio || 1).toFixed(2)}  ${innerWidth}x${innerHeight}`; P.n = 0; P.js = 0; P.worst = 0; P.t0 = ts; }
+}
 function simTick(ts){
-  IN_TICK = true; DREW = false;
-  try { simTickBody(ts); } finally { IN_TICK = false; }
+  IN_TICK = true; DREW = false; const pj = PERF.on ? performance.now() : 0;
+  try { simTickBody(ts); } finally { IN_TICK = false; if (PERF.on) perfTick(ts, performance.now() - pj); }
   if (NEED_DRAW && !DREW && mode === 'sim') drawNow();
   NEED_DRAW = false;
 }
@@ -17066,7 +17078,7 @@ function qpBg(dt){
   const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
   if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; QPB.key = null; }
   const x = cv.getContext('2d');
-  if (!on){ if (QPB.h !== null || OBG.cur){ x.clearRect(0, 0, w, h); QPB.h = null; OBG.cur = OBG.old = null; } QPB.key = null; return; }
+  if (!on){ if (QPB.h !== null || OBG.cur){ x.clearRect(0, 0, w, h); QPB.h = null; OBG.cur = OBG.old = null; } QPB.key = null; qpbgStrip(null); return; }
   qpBgZC(dt, x, w, h); return;                                          // 背景要跟著高度捲動（官方預設的 panelsoil 也是捲的）；官方 MINIMAL_BGS 是靜態圖，不用
   const now = performance.now(), id = offBgId(climb.alt);
   offBgFade(id, now);
@@ -17085,7 +17097,49 @@ function qpBg(dt){
   if ($('floorDim').checked){ x.fillStyle = isFoolBg() ? 'rgba(5,7,11,.18)' : 'rgba(5,7,11,.5)'; x.fillRect(0, 0, w, h); }
 }
 // 退路：官方背景載不到時用的 ZC 塔圖捲動（舊做法）
+// 效能：一般情況用 <img> 疊在 #qpbgS 裡、只改 transform 捲動（合成器處理，不重畫）；
+// 以前每一格都把整張塔圖重畫到全螢幕 canvas（爬升時高度一直變 → 幾乎每格重畫），手機 2 倍 DPR 是最大的負擔。
+// 愚人節背景要逐層改圖 → 退回舊的 canvas 畫法。
+const QBS = { imgs: {}, shown: false };
+function qpbgStrip(list){
+  const box = $('qpbgS'); if (!box) return false;
+  if (!list){ if (QBS.shown){ box.hidden = true; QBS.shown = false; } return true; }
+  if (!QBS.shown){ box.hidden = false; QBS.shown = true; }
+  const used = new Set();
+  for (const e of list){
+    let el = QBS.imgs[e.k]; if (!el){ el = QBS.imgs[e.k] = document.createElement('img'); el.alt = ''; el.decoding = 'async'; el.draggable = false; box.appendChild(el); }
+    if (el.getAttribute('src') !== e.url) el.src = e.url;
+    const st = `${e.w.toFixed(1)}|${e.h.toFixed(1)}`, tf = `translate3d(${e.x.toFixed(1)}px,${e.y.toFixed(1)}px,0)`;
+    if (el._st !== st){ el._st = st; el.style.width = e.w.toFixed(1) + 'px'; el.style.height = e.h.toFixed(1) + 'px'; }
+    if (el._tf !== tf){ el._tf = tf; el.style.transform = tf; }
+    if (el.hidden) el.hidden = false; used.add(String(e.k));
+  }
+  for (const k in QBS.imgs) if (!used.has(k) && !QBS.imgs[k].hidden) QBS.imgs[k].hidden = true;
+  return true;
+}
 function qpBgZC(dt, x, w, h){
+  if (isFoolBg()){ qpbgStrip(null); return qpBgZCCanvas(dt, x, w, h); }
+  const alt = climb.alt;
+  QPB.h = QPB.h === null ? alt : QPB.h + (alt - QPB.h) * (1 - Math.exp(-Math.min(dt, 100) / 1000 * 2.6));
+  const a = QPB.h, n = floorOf(a).n, cv = cv0(), r = cv._r || { width: w, height: h }, W2 = r.width, H2 = r.height;   // CSS px
+  const span = k => [FLOORS[k - 1].m, k < TOP_F ? FLOORS[k].m : FLOORS[TOP_F - 1].m + 50];
+  const sc = Math.max(W2 / 1024, H2 / 1100), ox = (W2 - 1024 * sc) / 2;
+  const cur = ZC_IMG[n] && ZC_IMG[n].img; zcTower(n); if (n < TOP_F) zcTower(n + 1);
+  // canvas 只剩「變暗」那一層：沒變就不重畫
+  const dkey = `dim|${w}x${h}|${$('floorDim').checked}`;
+  if (QPB.key !== dkey){ QPB.key = dkey; x.clearRect(0, 0, w, h); if ($('floorDim').checked){ x.fillStyle = 'rgba(5,7,11,.5)'; x.fillRect(0, 0, w, h); } }
+  if (!cur){ qpbgStrip([]); return; }
+  const [b0, t0] = span(n), ih = cur.height;
+  const yb = ih * (1 - Math.max(0, Math.min(1, (a - b0) / (t0 - b0))));
+  let top = H2 - yb * sc;
+  const list = [{ k: n, url: ZC_IMG[n].url, x: ox, y: top, w: 1024 * sc, h: ih * sc }];
+  for (let k = n + 1; k <= TOP_F && top > 0; k++){ const im = ZC_IMG[k] && ZC_IMG[k].img; zcTower(k); if (!im) break; top -= im.height * sc; list.push({ k, url: ZC_IMG[k].url, x: ox, y: top, w: 1024 * sc, h: im.height * sc }); }
+  qpbgStrip(list);
+  // 盤面框取色：直接從這一層的圖取「畫面上看得到的那段」（以前從全螢幕 canvas 讀回，GPU 要等）
+  const sy = Math.max(0, (0 - (H2 - yb * sc)) / sc), sh = Math.max(1, Math.min(ih, (H2 - (H2 - yb * sc)) / sc) - sy);
+  qpFrameTintFrom(cur, sy, sh);
+}
+function qpBgZCCanvas(dt, x, w, h){
   const alt = climb.alt;
   QPB.h = QPB.h === null ? alt : QPB.h + (alt - QPB.h) * (1 - Math.exp(-Math.min(dt, 100) / 1000 * 2.6));
   const a = QPB.h, n = floorOf(a).n;
@@ -17110,11 +17164,11 @@ const cv0 = () => document.getElementById('qpbg');
    做法：背景每次重畫時縮成 6×6 取平均色 → 轉 HSL、飽和度拉高、亮度往上推 → 量化（色相 15°、亮度／飽和度 8 階）→ 用 multiply 疊在白色盤面框上
    ⚠️ 官方實際的取色公式不知道，這是照錄影顏色反推的近似；UI DETAIL = LOW 時關閉 */
 const QFT = { tint: null, t: 0 };
-function qpFrameTintFrom(src){
+function qpFrameTintFrom(src, sy, sh){
   const now = performance.now(); if (now - QFT.t < 400) return; QFT.t = now;
   try {
     const c = QFT.c || (QFT.c = document.createElement('canvas')); c.width = c.height = 6;
-    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, 6, 6);
+    const g = c.getContext('2d', { willReadFrequently: true }); if (sy != null) g.drawImage(src, 0, sy, src.width, sh, 0, 0, 6, 6); else g.drawImage(src, 0, 0, 6, 6);
     const d = g.getImageData(0, 0, 6, 6).data; let r = 0, gg = 0, b = 0;
     for (let i = 0; i < d.length; i += 4){ r += d[i]; gg += d[i+1]; b += d[i+2]; }
     const n = d.length / 4; r /= n * 255; gg /= n * 255; b /= n * 255;
