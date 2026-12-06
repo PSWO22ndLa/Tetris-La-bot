@@ -870,6 +870,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   .qpl-live{ position:fixed; right:0; top:var(--hdr,66px); bottom:var(--ftr,38px); width:220px; z-index:2; display:none; flex-direction:column; font-family:var(--t-font); pointer-events:none; }
   @media (min-width:980px) and (min-height:420px){ body.qpl .qpl-live, body.qpres .qpl-live{ display:flex; } }
   body.qpres .qpl-live{ z-index:59; top:42px; bottom:0; }
+  body.rpmode .qpl-live{ display:none !important; }                    /* 官方回放沒有排行榜（scoreboard 只在房間實況比賽時建立） */
   /* 遊戲中（實機 QP 錄影）：右邊即時排名一直在，你自己那列有 ▸ 標記；RETRY／QUIT 在它上面 */
   @media (min-width:1100px) and (min-height:480px){ body.game.qpg .qpl-live{ display:flex; top:92px; bottom:8px; width:200px; opacity:.92; } }
   body.qpres #qpResult .qpl-chat{ width:min(560px, 92vw); margin:14px auto 30px; }
@@ -15801,7 +15802,7 @@ function say(msg){ statusEl.dataset.msg = msg; const q = document.getElementById
 let _pnC = { t: 0, v: 'YOU' };
 function profName(){ if (LOCAL_P) return LOCAL_P + 'P'; const n = performance.now(); if (n - _pnC.t > 1000){ _pnC = { t: n, v: (loadProfile().name || 'YOU').toUpperCase() }; } return _pnC.v; }
 function qpgSync(){
-  const on = !!(climb && climb.kind === 'qp' && !(climb.custom && !climb.custom.tower) && mode === 'sim' && uiDetail() > 0);
+  const on = !!(climb && climb.kind === 'qp' && !climb.rp && !(climb.custom && !climb.custom.tower) && mode === 'sim' && uiDetail() > 0);   // 官方：排行榜（scoreboard）只在房間裡的實況比賽建立（fe() → new yr），離開房間就 Destroy；回放沒有排行榜
   if (document.body.classList.contains('qpg') !== on){ document.body.classList.toggle('qpg', on); if (on && typeof qplStart === 'function'){ qplInit(); qplRenderLb(true); if (!QPL.raf) QPL.raf = requestAnimationFrame(qplLoop); } }
 }
 function tlScoreSync(){
