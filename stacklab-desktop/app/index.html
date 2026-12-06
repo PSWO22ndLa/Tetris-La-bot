@@ -11502,6 +11502,7 @@ function dcdAfterRotate(){
    只留最近一局（記憶體裡，重新整理就沒了）；房間／RIVALS／競速不錄；TL 只有最後一回合；沒有聲音。
    畫面上照官方 replaytag：queue.png (2,294,396,77)，貼在盤面右上（往下半格）。 */
 var RP_REC = null, RP_LAST = null, RP_OPENING = false;   // var：sfxEv 在這行執行前就可能被呼叫
+const RP_OBJ = ['tc', 'lc', 'ha', 'sj', 'av'];
 const RP_KEYS = ['snowLines', 'snowN', 'elapsed', 'lines', 'pieces', 'score', 'sent', 'recv', 'garbCleared', 'alt', 'csp', 'blvl', 'blLines', 'inputs', 'zenLv', 'zenProg', 'fire', 'cstreak', 'acs', 'kos', 'gravity', 'bonusRem', 'hyper'];
 function rpBegin(kind, opts){
   if (RP_OPENING) return;
@@ -11515,6 +11516,7 @@ function rpSnap(){
   const R = RP_REC, g = grid(), last = R.frames[R.frames.length - 1], now = performance.now();
   let same = !!last && last.g.length === g.length; if (same) for (let i = 0; i < g.length; i++) if (last.g[i] !== g[i]){ same = false; break; }
   const st = {}; for (const k of RP_KEYS) if (climb[k] !== undefined) st[k] = climb[k];
+  for (const k of RP_OBJ) if (climb[k]) try { st[k] = JSON.parse(JSON.stringify(climb[k], (kk, v) => v === Infinity ? 1e15 : v)); } catch(e){}   // 進階模式的狀態（A TRUE CLASSIC 的分數／等級、債、密碼鎖…）：以前沒記，回放時左邊數據全是 0
   const ob = climb.opp && climb.opp.bd instanceof Uint8Array ? climb.opp.bd : null;
   R.frames.push({ t: (R.off || 0) + climb.elapsed, sc: climb.me && climb.opp ? [climb.me.score, climb.opp.score] : null, g: same ? last.g : g.slice(), a: active ? [active.type, active.rot, active.x, active.y] : null, h: holdType, hu: holdUsed, q: queue.slice(0, 7), c: combo, b: b2b, st,
     m: clearMsg ? { lines: clearMsg.lines, age: now - clearMsg.t, dupe: clearMsg.dupe, keep: clearMsg.keep } : null,
@@ -11533,6 +11535,7 @@ function rpApply(f){
   const g = grid(), now = performance.now(); if (f.g.length === g.length) g.set(f.g);
   active = f.a ? { type: f.a[0], rot: f.a[1], x: f.a[2], y: f.a[3], hy: f.a[3] } : null;
   holdType = f.h; holdUsed = f.hu; queue = f.q.slice(); combo = f.c; b2b = f.b; Object.assign(climb, f.st);
+  for (const k of RP_OBJ) if (f.st && f.st[k]) climb[k] = JSON.parse(JSON.stringify(f.st[k]));   // 每幀拿一份新的，回放畫面改到它也不會弄壞錄影
   clearMsg = f.m ? { lines: f.m.lines, t: now - f.m.age, dupe: f.m.dupe, keep: f.m.keep } : null;
   climb.pending = f.pd.map(([lines, age]) => ({ lines, t: now - age, plan: [] }));
   SHOUT_L = f.sh.map(([k, txt, age]) => ({ k, txt, t: now - age }));
