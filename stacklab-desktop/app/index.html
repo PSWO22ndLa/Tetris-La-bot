@@ -1978,6 +1978,16 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   #multisel .homebar, #practicesel .homebar, #tutsel .homebar{ margin-bottom:8px; }
   /* ===== TUTORIAL ===== */
   #tutsel .tbar small i{ font-style:normal; color:#42c65f; }
+  /* 教學：搜尋框＋分組小標籤（取代原本多一層的「選方塊」） */
+  #tutsel .homebar{ display:flex; gap:10px; align-items:center; }
+  #tutSearch{ flex:1 1 auto; min-width:0; max-width:420px; height:36px; box-sizing:border-box; padding:0 12px; border:2px solid #3a3550; border-radius:0; background:#15131f; color:#e9e4ff; font:700 14px/1 inherit; letter-spacing:.06em; text-transform:uppercase; outline:none; }
+  #tutSearch:focus{ border-color:#8f7cff; }
+  #tutSearch::placeholder{ color:#6c6688; }
+  .tut-chips{ display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; padding:0 4%; }
+  .tut-chips button{ border:2px solid #3a3550; border-radius:0; background:#1b1828; color:#b9b2d6; font:700 12px/1 inherit; letter-spacing:.06em; padding:7px 10px; cursor:pointer; }
+  .tut-chips button.on{ background:var(--l1, #6b5bd6); border-color:var(--l1, #6b5bd6); color:#fff; }
+  .tut-none{ color:#8d86ad; font:700 14px/1.4 inherit; letter-spacing:.06em; padding:24px 4%; }
+  #tutsel .tbar small .tcat{ font-weight:700; color:#fff; opacity:.8; }
   #tutsel .tbar small em{ font-style:normal; font-weight:700; }
   #tutBar{ display:none; padding:8px 12px 6px; background:#17211f; border-bottom:1px solid #2c4740; color:#dff7ee; }
   body.game.tut #tutBar{ display:block; }
@@ -3881,7 +3891,8 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
 </section>
 
 <section id="tutsel" class="hidden">
-  <div class="homebar"><button id="tutBack" class="tback">BACK</button></div>
+  <div class="homebar"><button id="tutBack" class="tback">BACK</button><input id="tutSearch" type="search" placeholder="SEARCH TECHNIQUES" autocomplete="off" spellcheck="false" aria-label="Search techniques"></div>
+  <div id="tutChips" class="tut-chips hidden"></div>
   <div id="tutList" class="tmenu"></div>
 </section>
 
@@ -20232,9 +20243,36 @@ function renderModGuide(el){
     const done = () => card.classList.remove(k); if (rot) rot.addEventListener('animationend', done, { once:true }); setTimeout(done, 1200);
   };
 }
+// 搜尋用：每課的文字（名稱、說明、分類、分組）＋縮寫（T-Spin Double → TSD）
+const tutAbbr = n => n.split(/[\s\-·]+/).filter(Boolean).map(w => /^\d/.test(w) ? w : w[0]).join('').toLowerCase();
+const tutHay = L => { if (L._hay) return L._hay; const G = TUT_GRP[L.pp];
+  return L._hay = [L.name, L.v, L.sub, L.desc, L.id.replace(/_/g, ' '), tutAbbr(L.name), TUT_CATS[L.cat] && TUT_CATS[L.cat][0], G && G[0], G && G[2], /^[TSZLJIO]$/.test(L.pp) ? L.pp + '-piece ' + L.pp + ' piece' : ''].filter(Boolean).join(' \n ').toLowerCase(); };
+let tutQ = '';
+function tutLessonBar(L, i, done, st, showCat){
+  return tbarHTML(TUT_LOGO[L.id] || TUT_LOGO[L.id.replace(/_[a-e]$/, '')] || (TUT_GRP[L.pp] ? TUT_GRP[L.pp][1] : TUT_CAT_STYLE[L.cat][0]), st || (TUT_PIECE_STYLE[L.pp]) || TUT_CAT_STYLE[L.cat][1], L.name + (L.v ? ' · ' + L.v : ''),
+    `${showCat ? `<span class="tcat">${TUT_CATS[L.cat][0]}</span> · ` : ''}<em>${['', 'EASY', 'MEDIUM', 'HARD'][L.diff]} ×${L.rounds.filter(r => r.part === 1).length || 1}</em> · ${(L.sub || L.desc.split(/(?<=\.) /)[0]).toUpperCase()}${done[L.id] ? ' · <i>✓ CLEARED</i>' : ''}`, `data-i="${i}"`);
+}
+function renderTutSearch(el, q, done){
+  const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = TUT.map((L, i) => [L, i]).filter(([L]) => !L.hide && L.cat !== 5 && L.cat !== 6 && toks.every(t => tutHay(L).includes(t)))
+    .map(([L, i]) => { const n = L.name.toLowerCase(), a = tutAbbr(L.name); return [L, i, toks.every(t => n.includes(t) || a === t) ? 0 : 1]; })
+    .sort((x, y) => x[2] - y[2] || x[1] - y[1]);
+  const extra = [];                                                      // 不是課程但也找得到的頁面
+  if (toks.every(t => 'mod guide mods cards reversed flipside abyss secret runs'.includes(t))) extra.push(tbarHTML('MOD', TUT_CAT_STYLE[9][1], 'MOD GUIDE', 'EVERY MOD, REVERSED, FLIPSIDE AND ABYSS', 'data-go="modguide"'));
+  if (toks.every(t => 'pc table perfect clear lookup pco 2nd dpc ikcco'.includes(t))) extra.push(tbarHTML('TBL', TUT_CAT_STYLE[4][1], 'PC TABLE', 'TAP THE PIECES IN ORDER, SEE HOW TO PLACE THEM', 'data-go="pctbl"'));
+  el.innerHTML = extra.join('') + (hits.length ? hits.map(([L, i]) => tutLessonBar(L, i, done, null, true)).join('') : extra.length ? '' : `<p class="tut-none">NOTHING FOUND FOR “${q.toUpperCase().replace(/</g, '&lt;')}”</p>`);
+  el.querySelectorAll('.tbar').forEach(b => b.onclick = () => { if (b.dataset.go){ tutQ = ''; $('tutSearch').value = ''; tutCat = b.dataset.go; if (tutCat === 'pctbl') PCOT.sel = ''; renderTutList(); return; } startClimb('practice', { sub:'tut', lesson:+b.dataset.i }); });
+  return hits.length;
+}
 function renderTutList(){
   const done = tutDone(), el = $('tutList');
   el.onclick = null;
+  const chips = $('tutChips'); chips.classList.add('hidden'); chips.innerHTML = '';
+  if (tutQ.trim()){                                                      // 搜尋：跨所有分類直接列出課程
+    const n = renderTutSearch(el, tutQ.trim(), done);
+    const h1 = document.querySelector('header h1'); h1.textContent = 'SEARCH'; h1.classList.remove('long');
+    $('foot').textContent = `${n} TECHNIQUE${n === 1 ? '' : 'S'} FOUND`; return;
+  }
   const catBar = ci => { const ls = TUT.filter(L => !L.hide && L.cat === ci), n = ls.filter(L => done[L.id]).length;
     return tbarHTML(TUT_CAT_STYLE[ci][0], TUT_CAT_STYLE[ci][1], TUT_CATS[ci][0], `${TUT_CAT_STYLE[ci][2]} · ${n} / ${ls.length}${n === ls.length ? ' <i>✓</i>' : ''}`, `data-c="${ci}"`); };
   if (tutCat == null || tutCat === 'spin'){
@@ -20244,24 +20282,30 @@ function renderTutList(){
     el.querySelectorAll('.tbar').forEach(b => b.onclick = () => { tutCat = b.dataset.c === 'spin' ? 'spin' : +b.dataset.c; tutPiece = null; renderTutList(); });
   } else if (tutCat === 'pctbl'){ renderPcoTable(el);
   } else if (tutCat === 'modguide'){ renderModGuide(el);
-  } else if (TUT_GROUPED.includes(tutCat) && !tutPiece){                      // 先選方塊／子分組
-    el.innerHTML = [...new Set(TUT.filter(L => !L.hide && L.cat === tutCat).map(L => L.pp))].map(p => { const ls = TUT.filter(L => !L.hide && L.cat === tutCat && L.pp === p), n = ls.filter(L => done[L.id]).length;
-      const G = TUT_GRP[p];
-      return tbarHTML(G ? G[1] : p, TUT_PIECE_STYLE[p] || TUT_CAT_STYLE[tutCat === 1 && p === '180' ? 1 : tutCat][1], G ? G[0] : p + '-PIECE', `${G ? G[2] : ls.map(L => L.name.replace(/^[A-Z]-Spin /, '').replace(/^STSD$/, 'STSD')).join(' · ')} · ${n} / ${ls.length}${n === ls.length ? ' <i>✓</i>' : ''}`, `data-p="${p}"`); }).join('');
-    if (tutCat === 4) el.innerHTML = tbarHTML('TBL', TUT_CAT_STYLE[4][1], 'PC TABLE', 'PCO LEFT/RIGHT · 2ND PC · DPC · IKCCO · TAP THE PIECES IN ORDER, SEE HOW TO PLACE THEM', 'data-pct="1"') + el.innerHTML;   // PC 表放最上面
-    el.querySelectorAll('.tbar').forEach(b => b.onclick = () => { if (b.dataset.pct){ tutCat = 'pctbl'; PCOT.sel = ''; renderTutList(); return; } tutPiece = b.dataset.p; renderTutList(); });
   } else {
-    const st = (tutPiece && TUT_PIECE_STYLE[tutPiece]) || TUT_CAT_STYLE[tutCat][1];
-    el.innerHTML = TUT.map((L, i) => [L, i]).filter(([L]) => !L.hide && L.cat === tutCat && (!tutPiece || L.pp === tutPiece)).map(([L, i]) =>
-      tbarHTML(TUT_LOGO[L.id] || TUT_LOGO[L.id.replace(/_[a-e]$/, '')] || (TUT_GRP[L.pp] ? TUT_GRP[L.pp][1] : TUT_CAT_STYLE[L.cat][0]), st, L.name + (L.v ? ' · ' + L.v : ''),
-        `<em>${['', 'EASY', 'MEDIUM', 'HARD'][L.diff]} ×${L.rounds.filter(r => r.part === 1).length || 1}</em> · ${(L.sub || L.desc.split(/(?<=\.) /)[0]).toUpperCase()}${done[L.id] ? ' · <i>✓ CLEARED</i>' : ''}`, `data-i="${i}"`)).join('');
-    el.querySelectorAll('.tbar').forEach(b => b.onclick = () => startClimb('practice', { sub:'tut', lesson:+b.dataset.i }));
+    // 有分組的分類（方塊／子分組）：上面一排標籤篩選，課程直接列在下面（以前要多點一層）
+    const all = TUT.map((L, i) => [L, i]).filter(([L]) => !L.hide && L.cat === tutCat);
+    if (TUT_GROUPED.includes(tutCat)){
+      const groups = [...new Set(all.map(([L]) => L.pp))];
+      if (tutPiece && !groups.includes(tutPiece)) tutPiece = null;
+      if (groups.length > 1){
+        chips.classList.remove('hidden');
+        chips.innerHTML = `<button data-p=""${tutPiece ? '' : ' class="on"'}>ALL</button>` + groups.map(p => { const G = TUT_GRP[p], m = all.filter(([L]) => L.pp === p), n = m.filter(([L]) => done[L.id]).length;
+          const l1 = ((TUT_PIECE_STYLE[p] || TUT_CAT_STYLE[tutCat][1]).match(/--l1:([^;]+)/) || [])[1] || '';
+          return `<button data-p="${p}" style="--l1:${l1}"${tutPiece === p ? ' class="on"' : ''}>${G ? G[0] : p + '-PIECE'} ${n}/${m.length}</button>`; }).join('');
+        chips.querySelectorAll('button').forEach(b => b.onclick = () => { tutPiece = b.dataset.p || null; renderTutList(); });
+      }
+    }
+    const st = (tutPiece && TUT_PIECE_STYLE[tutPiece]) || null;
+    el.innerHTML = all.filter(([L]) => !tutPiece || L.pp === tutPiece).map(([L, i]) => tutLessonBar(L, i, done, st || (TUT_PIECE_STYLE[L.pp]) || TUT_CAT_STYLE[tutCat][1], false)).join('');
+    if (tutCat === 4) el.innerHTML = tbarHTML('TBL', TUT_CAT_STYLE[4][1], 'PC TABLE', 'PCO LEFT/RIGHT · 2ND PC · DPC · IKCCO · TAP THE PIECES IN ORDER, SEE HOW TO PLACE THEM', 'data-pct="1"') + el.innerHTML;   // PC 表放最上面
+    el.querySelectorAll('.tbar').forEach(b => b.onclick = () => { if (b.dataset.pct){ tutCat = 'pctbl'; PCOT.sel = ''; renderTutList(); return; } startClimb('practice', { sub:'tut', lesson:+b.dataset.i }); });
   }
-  if (tutCat === 9 && !tutPiece){                                        // QUICK PLAY TECHNIQUES：MOD GUIDE 放最上面
+  if (tutCat === 9){                                                    // QUICK PLAY TECHNIQUES：MOD GUIDE 放最上面
     el.insertAdjacentHTML('afterbegin', tbarHTML('MOD', TUT_CAT_STYLE[9][1], 'MOD GUIDE', 'EVERY MOD, REVERSED, FLIPSIDE AND ABYSS · TAP A CARD TO FLIP IT', 'data-mg="1"'));
     el.querySelector('[data-mg]').onclick = () => { tutCat = 'modguide'; renderTutList(); }; }
   const h1 = document.querySelector('header h1');
-  h1.textContent = tutCat === 'modguide' ? 'MOD GUIDE' : tutCat == null ? 'TUTORIAL' : tutCat === 'spin' ? 'SPIN' : tutCat === 'pctbl' ? 'PC TABLE' : tutPiece ? (TUT_GRP[tutPiece] ? TUT_GRP[tutPiece][0] : tutPiece + '-PIECE') : ['STANDARD', 'ADVANCED', 'COMBINED', 'OPENERS', 'PERFECT CLEAR', 'CHEESE', 'FINESSE', 'BEGINNER', 'SETUPS', 'QP TECHNIQUES'][tutCat];
+  h1.textContent = tutCat === 'modguide' ? 'MOD GUIDE' : tutCat == null ? 'TUTORIAL' : tutCat === 'spin' ? 'SPIN' : tutCat === 'pctbl' ? 'PC TABLE' : ['STANDARD', 'ADVANCED', 'COMBINED', 'OPENERS', 'PERFECT CLEAR', 'CHEESE', 'FINESSE', 'BEGINNER', 'SETUPS', 'QP TECHNIQUES'][tutCat];
   h1.classList.toggle('long', h1.textContent.length > 12);
   $('foot').textContent = tutCat === 'modguide' ? 'EVERY RULE, EVERY SIDE OF EVERY CARD' : tutCat == null ? 'LEARN THE BASICS, SPINS, SETUPS AND OPENERS' : tutCat === 'pctbl' ? 'PERFECT CLEAR LOOKUP' : tutCat === 'spin' ? TUT_SPIN_STYLE[2] : TUT_CAT_STYLE[tutCat][2];
 }
@@ -20593,7 +20637,9 @@ $('goCheese').onclick = () => openDrill('cheese');                      // CHEES
 $('goFinesse').onclick = () => openDrill('finesse');
 $('goRot').onclick = () => openDrill('rot');
 $('drillBack').onclick = () => setScreen('practicesel');
-$('tutBack').onclick = () => { if (tutCat === 'modguide'){ tutCat = 9; renderTutList(); return; } if (tutCat === 'pctbl'){ if (PCOT.sel){ PCOT.sel = PCOT.sel.slice(0, -1); } else tutCat = 4; renderTutList(); return; } if (tutFromSolo && (tutCat === 5 || tutCat === 6)){ tutFromSolo = false; tutCat = null; setScreen('practicesel'); return; } if (tutPiece){ tutPiece = null; renderTutList(); } else if (typeof tutCat === 'number' && (tutCat <= 2 || tutCat === 8)){ tutCat = 'spin'; renderTutList(); } else if (tutCat != null){ tutCat = null; renderTutList(); } else setScreen('home'); };
+$('tutBack').onclick = () => { if (tutQ.trim()){ tutQ = ''; $('tutSearch').value = ''; renderTutList(); return; } if (tutCat === 'modguide'){ tutCat = 9; renderTutList(); return; } if (tutCat === 'pctbl'){ if (PCOT.sel){ PCOT.sel = PCOT.sel.slice(0, -1); } else tutCat = 4; renderTutList(); return; } if (tutFromSolo && (tutCat === 5 || tutCat === 6)){ tutFromSolo = false; tutCat = null; setScreen('practicesel'); return; } tutPiece = null; if (typeof tutCat === 'number' && (tutCat <= 2 || tutCat === 8)){ tutCat = 'spin'; renderTutList(); } else if (tutCat != null){ tutCat = null; renderTutList(); } else setScreen('home'); };
+$('tutSearch').oninput = e => { tutQ = e.target.value; renderTutList(); };
+$('tutSearch').onkeydown = e => { if (e.key === 'Escape'){ e.stopPropagation(); tutQ = ''; e.target.value = ''; renderTutList(); e.target.blur(); } else e.stopPropagation(); };   // 打字時不要觸發遊戲快捷鍵
 $('tutHint').onclick = () => { if (!climb || !climb.tut) return; climb.tut.hint = !climb.tut.hint; TDEMO.key = ''; tutUI(); draw(); };
 $('tutHintSpd').onclick = () => { const L = [0.3, 0.6, 1, 1.5, 2], i = (L.indexOf(tutHintPps()) + 1) % L.length; try { localStorage.setItem('bp:tutHintPps', L[i]); } catch(e){} TDEMO.key = ''; tutUI(); draw(); };
 $('tutList2').onclick = () => { tutCat = climb && climb.tut ? climb.tut.L.cat : null; tutFromSolo = tutCat === 5 || tutCat === 6; tutPiece = climb && climb.tut ? climb.tut.L.pp || null : null; climb = null; setMode('edit'); setScreen('tutsel'); };
