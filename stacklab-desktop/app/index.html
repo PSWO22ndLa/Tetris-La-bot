@@ -18039,7 +18039,9 @@ function demoTick(dt){
     }
     if (A.k === 'pos' || A.k === 'down'){ const ok = demoSet(A.to, P.off, P.type); if (ok && A.k === 'pos' && sfxOpt('move')) sfxEv('move', 'move', 0.8); if (ok) lastWasRotation = false; if (!ok){ if (demoReplan()) return; P.i = P.acts.length - 1; } continue; }
     if (A.k === 'hard'){
-      dropLocked = false; hardDrop();                                  // 最後一格是硬降：從現在位置直接砸下去（spin 的話已經在底，不會位移、保留 spin）
+      // 落後在追進度時，兩次硬降之間至少隔半拍（最快只有設定 PPS 的 2 倍）：手機上想得慢會落後，以前追的時候一瞬間連放好幾顆
+      if (performance.now() - (DEMO.lastDrop ?? -1e9) < 500 / (DEMO.ppsNow || DEMO.pps)){ P.i--; P.next -= P.gap; return; }
+      dropLocked = false; DEMO.lastDrop = performance.now(); hardDrop();   // 最後一格是硬降：從現在位置直接砸下去（spin 的話已經在底，不會位移、保留 spin）
       if (DEMO && climb && !climb.over && active && DEMO.sid !== spawnSeq) queueMicrotask(() => demoTick(0));   // 下一顆馬上決策（落後時連著放，不等下一幀；以前 20 PPS 實際只有 11–12）
       return;
     }
