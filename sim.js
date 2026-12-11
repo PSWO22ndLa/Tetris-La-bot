@@ -9,6 +9,7 @@ for (const [k, v] of Object.entries(args)) if (k.startsWith('w.')) C.LBW[k.slice
 if (args.beam) C.LBW.beam = +args.beam; if (args.depth) C.LBW.depth = +args.depth;
 let S = seed0 * 2654435761 >>> 0; const rnd = () => { S ^= S << 13; S >>>= 0; S ^= S >>> 17; S ^= S << 5; S >>>= 0; return S / 4294967296; };
 Math.random = rnd;
+const GM = args.gm != null ? +args.gm : -1;   // gm=1：跟 QP 一樣每一波垃圾換一個洞（同一波裡同一欄）；沒給＝舊的（每行 20% 換洞，幾乎都同一欄，太好挖）
 const EPS = +(args.eps || 0), B2BR = +(args.b2br ?? .5);
 const GAMMA = +(args.gamma || .95), DEATH = +(args.death || 40);
 const feats = [], targets = [], DIST = args.dist === '1';   // dist=1：v3 蒸餾資料（目標＝這一手搜尋找到的最佳分數，不看之後的運氣）
@@ -41,12 +42,12 @@ for (let g = 0; g < games; g++){
     if (!r.n){ let room = 8;
       while (room > 0 && pending.length && pending[0].d <= 0){ const p = pending[0], n = Math.min(room, p.n);
         for (let i = 0; i < n; i++){ for (let x = 0; x < W; x++) if (bd[x]){ dead = true; } if (dead) break;
-          bd.copyWithin(0, W); if (rnd() < .2) hole = (rnd() * W) | 0; for (let x = 0; x < W; x++) bd[(BH - 1) * W + x] = x === hole ? 0 : 8; }
+          bd.copyWithin(0, W); if (GM < 0 ? rnd() < .2 : (p.fresh && rnd() < GM)) hole = (rnd() * W) | 0; p.fresh = false; for (let x = 0; x < W; x++) bd[(BH - 1) * W + x] = x === hole ? 0 : 8; }
         if (dead) break; p.n -= n; room -= n; if (!p.n) pending.shift(); } }
     if (dead) break;
     let spawnBlocked = false; for (let y = 0; y < 4 && !spawnBlocked; y++) for (let x = 3; x < 7; x++) if (bd[y * W + x]){ spawnBlocked = true; break; }
     if (spawnBlocked){ dead = true; break; }
-    if (--nextWave <= 0){ nextWave = (3 + rnd() * 9) / L; let n = 1 + Math.floor(-Math.log(rnd() + 1e-9) * 1.6 * L); if (rnd() < .08 * L) n += 5 + ((rnd() * 5) | 0); pending.push({ n: Math.min(n, 14), d: 2 + ((rnd() * 3) | 0) }); }
+    if (--nextWave <= 0){ nextWave = (3 + rnd() * 9) / L; let n = 1 + Math.floor(-Math.log(rnd() + 1e-9) * 1.6 * L); if (rnd() < .08 * L) n += 5 + ((rnd() * 5) | 0); pending.push({ n: Math.min(n, 14), d: 2 + ((rnd() * 3) | 0), fresh: true }); }
   }
   // 目標：之後的折扣攻擊（不含這手），死掉扣 DEATH
   let G = dead ? -DEATH : 0; const n = recF.length, tg = new Array(n);
