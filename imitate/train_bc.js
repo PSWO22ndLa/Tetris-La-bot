@@ -41,13 +41,17 @@ for (const f of files){
 }
 console.log(`資料：${S.length} 手可用（${tot} 手裡 ${miss} 手對不上 La bot 的選項）`);
 
+// --pure 1：網路自己決定（不靠規則版分數），規則分數另外留著（s.rule）給「沒把握時交給原本的 bot」的比較用
+const PURE = opt.pure === '1';
+if (PURE) for (const s of S){ s.rule = s.s0; s.s0 = new Float32Array(s.s0.length); }
+
 // ── 2. 驗證集：每一局的最後 15% ──
 const byGame = new Map(); S.forEach((s, i) => { if (!byGame.has(s.game)) byGame.set(s.game, []); byGame.get(s.game).push(i); });
 const tr = [], va = []; for (const L of byGame.values()){ const cut = Math.floor(L.length * (1 - +opt.val)); L.forEach((i, j) => (j < cut ? tr : va).push(i)); }
 
 // ── 3. 溫度：規則版分數的尺度跟「機率」對不上 → 先找一個 τ 讓 r＝0 時的似然最大 ──
 const nll = (set, tau, rv) => { let e = 0, top = 0; for (const i of set){ const s = S[i], z = s.s0.map((v, k) => (v + (rv ? K * rv[i][k] : 0)) / tau), m = Math.max(...z); let sum = 0; for (const v of z) sum += Math.exp(v - m); e -= z[s.y] - m - Math.log(sum); if (z.indexOf(Math.max(...z)) === s.y) top++; } return { nll: e / set.length, top1: top / set.length }; };
-let tau = 1, bestT = Infinity; for (const t of [0.5, 1, 2, 3, 5, 8, 12, 20, 30, 50]){ const v = nll(tr, t).nll; if (v < bestT){ bestT = v; tau = t; } }
+let tau = 1, bestT = Infinity; if (!PURE) for (const t of [0.5, 1, 2, 3, 5, 8, 12, 20, 30, 50]){ const v = nll(tr, t).nll; if (v < bestT){ bestT = v; tau = t; } }
 const base = nll(va, tau);
 console.log(`τ＝${tau}；La bot 原本（規則版，只看一層）：驗證集 top-1 ${(base.top1 * 100).toFixed(1)}%，NLL ${base.nll.toFixed(3)}`);
 
@@ -97,5 +101,15 @@ for (let ep = 0; ep < +opt.epochs; ep++){
 }
 if (!bestL){ console.log('沒有比原本的 La bot 更像 → 不存'); process.exit(0); }
 const fin = (() => { const keep = L; L = bestL.map(l => ({ n: l.n, m: l.m, w: Float32Array.from(l.w), b: Float32Array.from(l.b) })); const r = nll(va, tau, evalR(va)); L = keep; return r; })();
-fs.writeFileSync(opt.out, JSON.stringify({ v: 2, dist: true, k: K, clip: +opt.clip, ym: 0, ys: 1, layers: bestL, feat: NIN, samples: tr.length, style: { files: files.map(f => f.split('/').pop()), tau, baseTop1: base.top1, top1: fin.top1 } }));
+let gate = null;
+if (PURE){   // 有把握（網路給第一名的機率 ≥ p）就照網路，沒把握就交給規則版（這裡用一層規則分數代替；遊戲裡是完整搜尋）
+  L = bestL.map(l => ({ n: l.n, m: l.m, w: Float32Array.from(l.w), b: Float32Array.from(l.b) })); const R = evalR(va);
+  const rows = va.map(i => { const s = S[i], z = R[i].map(v => K * v), m = Math.max(...z), e = z.map(v => Math.exp(v - m)), sum = e.reduce((a, b) => a + b, 0), top = z.indexOf(m);
+    const rb = s.rule.indexOf(Math.max(...s.rule)); return { p: e[top] / sum, net: top === s.y, rule: rb === s.y }; });
+  console.log('門檻  網路接手的比例  接手時跟本人一樣  合起來跟本人一樣（其他交給規則版）');
+  gate = [];
+  for (const th of [0, .2, .3, .4, .5, .6, .7, .8]){ const on = rows.filter(r => r.p >= th), acc = on.filter(r => r.net).length / Math.max(1, on.length), all = rows.filter(r => r.p >= th ? r.net : r.rule).length / rows.length;
+    gate.push({ th, cover: on.length / rows.length, acc, all }); console.log(`${th.toFixed(1)}   ${(on.length / rows.length * 100).toFixed(0)}%   ${(acc * 100).toFixed(1)}%   ${(all * 100).toFixed(1)}%`); }
+}
+fs.writeFileSync(opt.out, JSON.stringify({ v: 2, dist: true, k: K, clip: +opt.clip, ym: 0, ys: 1, layers: bestL, feat: NIN, samples: tr.length, style: { files: files.map(f => f.split('/').pop()), tau, baseTop1: base.top1, top1: fin.top1, pure: PURE, gate } }));
 console.log(`存好 ${opt.out}：驗證集 top-1 ${(base.top1 * 100).toFixed(1)}% → ${(fin.top1 * 100).toFixed(1)}%`);
