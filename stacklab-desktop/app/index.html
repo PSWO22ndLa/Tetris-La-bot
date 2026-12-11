@@ -2644,8 +2644,8 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
     --btn:rgb(30,54,33); --btnb:rgb(63,110,68) rgb(28,45,30) rgb(25,40,27) rgb(45,75,48); --btnc:rgb(170,240,178); --big:rgb(170,240,178); --bigs:rgb(140,200,146); --rk:rgb(30,52,33); --kp:rgb(98,160,104); --kp2:rgb(170,240,178); --lab:rgb(127,210,135); --mus:rgb(170,240,178); }
   /* 大字旁的 mod 圖示：官方是一排小圖，不是一顆大菱形 */
   .obig .mods{ font-size:.36em; margin-left:.35em; vertical-align:.55em; white-space:nowrap; }
-  .obig .mods > *{ display:inline-block; width:1em !important; height:1em !important; max-width:1em; max-height:1em; margin:0 .08em; vertical-align:middle; background-size:cover; }
-  #soloRes.rvrec{ background:rgba(5,9,6,.96) !important; }   /* 從紀錄打開的結算頁：整頁蓋住後面的選單 */
+  .obig .mods > *{ display:inline-block; width:1em !important; height:1em !important; max-width:1em; max-height:1em; margin:0 .08em; vertical-align:middle; }   /* 不能動 background-size：.mflat 是 9×2 的圖集，靠 900% 200% 切出單顆 */
+  body #soloRes.rvrec, body.tbg #soloRes.rvrec{ background:#060a07 !important; }   /* 從紀錄打開的結算頁：整頁蓋住後面的選單 */
   #soloRes.rvrec .orid{ white-space:normal; word-break:break-all; font-size:1.6em; } @media (max-width:640px){ #soloRes.rvrec .orid{ font-size:1.15em; } }   /* 官方 ID 24 字元：手機上整段看得到，不要切成 … */
   body.rvmode #foot{ visibility:hidden; }   /* 底下的提示列（TRACK YOUR PROGRESS…）會疊在結算頁底列上 */
   #soloRes .sr-ft b{ font-weight:400; color:#fff; }
@@ -15987,18 +15987,44 @@ function roundEnd(winner){
 // Tyrant：同一層每多待 30 秒垃圾 +30%，上限 ×3；REGICIDE 見下 ⚠️ wiki 只說「待愈久愈多」，幅度是我取的
 function tyrantFloorMul(){ const r = isFs('tyrant'), a = isAb('tyrant'); return Math.min(a ? 6 : r ? 5 : 3, 1 + (climb.fT || 0) / 30000 * (a ? 1.5 : r ? 1 : 0.3)); }   // USURPER：每 30 秒 +150%，上限 ×6   // REGICIDE：每 30 秒 +100%，上限 ×5（使用者：停留久還是太少）
 function tyrantFloorFreq(){ return isFs('tyrant') ? Math.min(2, 1 + (climb.fT || 0) / 60000 * 0.5) : 1; }                           // REGICIDE：待愈久波次也愈密，每分鐘 +50%，上限 ×2
-function rollInterval(f){
-  const base = f.n >= TOP_F ? 4300 : Math.max(5000, 11000 - (f.n - 1) * 700) * 0.7;   // F1–9 ×0.7（使用者：1–9 樓垃圾太少）    // F1 每 11 秒一波；F10 原本被 5 秒下限卡住跟 F9 差不多 → 改 3.5 秒（使用者：F10 垃圾太少）
-  return base * (0.6 + Math.random() * 0.8);          // ±40% 抖動
+/* ── 收到的垃圾（QP）：照 13 局官方回放（.ttr，用官方引擎重跑，看 impendingdamage）統計出來的數字 ──
+   無 mod（10 局）：F1–F9 每波平均約 2.3 行（1 行 40%、2 行 17%、3 行 11%、4 行 28%、5–7 行很少），每波最多 7，沒有 ≥8；
+     難度靠波數：F1 約 5、F2–F6 約 10–12、F7–F9 約 15–18 波／分（開局初期的數字；後面再乘 climb.target：打越久越密）。
+   頂樓（官方 F10，1650m 起）照高度：0–850m 22 波／分、每波 2.8；850–1350m 23／3.1；1350–2350m 34／3.5；2350–3350m 39／4.1；
+     3350–4350m 47／4.7；再往上 48／5.1（約 250 行／分封頂）。頂樓的數字已經含時間，不再乘 climb.target。
+   Volatile（2 局）：F1–F5 波數約 0.65 倍、F6 起跟無 mod 差不多；每波在 climbReceive 加倍（平均 4–5、F3 起會有 8–12 的大波＝驚嘆號）。
+   THE TYRANT（Expert 逆位，2 局）：各層差不多，每分鐘 11–14 波、每波平均 4–5、最多 7。
+   官方每一波都是一整塊（impendingdamage 一筆最多到 12 行），不拆成 ≤4 的小段。 */
+const GARB_WPM = [0, 5, 12, 9, 10, 10, 10, 14, 18, 17];                 // F1–F9 每分鐘幾波（開局初期）
+const GARB_TOP = [[0, 22, 2.8], [850, 23, 3.1], [1350, 34, 3.5], [2350, 39, 4.1], [3350, 47, 4.7], [4350, 48, 5.1]];   // 頂樓：[超過頂樓起點幾 m, 波／分, 每波平均]
+function garbTop(alt){
+  const up = Math.max(0, (alt != null ? alt : climb.alt) - FLOORS[TOP_F - 1].m);
+  let k = 0; while (k + 1 < GARB_TOP.length && up >= GARB_TOP[k + 1][0]) k++;
+  const a = GARB_TOP[k], b = GARB_TOP[k + 1]; if (!b) return { wpm: a[1], mean: a[2] };
+  const t = (up - a[0]) / (b[0] - a[0]); return { wpm: a[1] + (b[1] - a[1]) * t, mean: a[2] + (b[2] - a[2]) * t };
 }
-// 目標（無 mod、抵銷前）：介於最早版本跟上一版中間（使用者：上一版少得太極端）；Volatile 再 ×2
-function rollAttack(f, alt){
-  const up = Math.max(0, (alt != null ? alt : climb.alt) - FLOORS[TOP_F - 1].m);                                        // F10：大波（≥8 行＝有驚嘆號）比例跟大小隨高度上升，間隔拉長抵掉總量
-  const spikeP = f.n >= TOP_F ? Math.min(0.6, 0.3 + up / 5000) : Math.max(0, (f.n - 2) * 0.02);
-  if (Math.random() < spikeP) return f.n >= TOP_F ? 8 + ((Math.random() * (5 + up / 1000))|0) : 4 + ((Math.random() * (1 + f.n * 0.5))|0);
-  // F11–F14：每層只再加半層的垃圾量
-  const fn = Math.min(f.n, 10) + Math.max(0, Math.min(f.n, TOP_F - 1) - 10) * .5, mu = 1.1 + (fn - 1) * 0.2 + Math.max(0, fn - 4) ** 2 * 0.04, v = mu * (f.n >= TOP_F ? 1.3 : 1.5) * (0.5 + Math.random());   // F1–9 每波 1.3→1.5   // 使用者：垃圾太少，再多點（1.0→1.3）   // 高樓層（F5 起）加速變大
-  return Math.max(1, Math.floor(v) + (Math.random() < v % 1 ? 1 : 0));
+const isTopF = f => f.n >= TOP_F;
+function rollInterval(f, alt, tgt, M){                                // alt／tgt／M：觀戰的其他玩家用他自己的高度、時間倍率、mod
+  const has = k => M ? M.has(k) : hasMod(k), ty = has('tyrant');
+  let wpm = ty ? 11 : isTopF(f) ? garbTop(alt).wpm : GARB_WPM[Math.min(9, f.n)];
+  if (has('volatile') && f.n <= 5) wpm *= .65;                     // Volatile：F1–F5 波數約 0.65 倍；F6 起跟無 mod 差不多（官方 2 局）
+  const ms = 60000 / wpm * (isTopF(f) && !ty ? (tgt || (climb && climb.target) || 1) : 1);   // 頂樓的波數已經含時間 → 抵掉外面的 /climb.target
+  return ms * (0.5 + Math.random());                                   // 官方間隔很不規則：±50%
+}
+// 每波幾行：無 mod 的分布（官方 F1–F9）和大波分布（官方頂樓高處）照平均值混合
+const GARB_LO = [[1, .40], [2, .17], [3, .11], [4, .28], [5, .03], [6, .007], [7, .003]], GARB_HI = [[3, .08], [4, .27], [5, .30], [6, .23], [7, .12]];
+const garbMean = d => d.reduce((a, [v, p]) => a + v * p, 0), GM_LO = garbMean(GARB_LO), GM_HI = garbMean(GARB_HI);
+// Volatile：官方 2 局 163 波，加倍前 1 行 52%、2 行 20%、3 行 8%、4 行 15%、5–7 很少 → 加倍後 2／4／6／8…，≥8 約兩成
+const GARB_VOL = [[1, .52], [2, .20], [3, .08], [4, .15], [5, .03], [6, .01], [7, .01]], GM_VOL = garbMean(GARB_VOL);
+function garbPick(mean, LO = GARB_LO){
+  const lo = LO === GARB_LO ? GM_LO : garbMean(LO), a = Math.max(0, Math.min(1, (mean - lo) / (GM_HI - lo))), D = Math.random() < a ? GARB_HI : LO;
+  let r = Math.random(); for (const [v, p] of D){ if ((r -= p) <= 0) return v; } return D[D.length - 1][0];
+}
+function rollAttack(f, alt, M){
+  const has = k => M ? M.has(k) : hasMod(k);
+  if (has('tyrant')) return garbPick(4.6);
+  if (has('volatile')) return garbPick(isTopF(f) ? garbTop(alt).mean * GM_VOL / GM_LO : GM_VOL, GARB_VOL);   // 之後在 climbReceive 加倍
+  return garbPick(isTopF(f) ? garbTop(alt).mean : GM_LO);
 }
 
 function climbTick(dt){
@@ -16086,10 +16112,9 @@ function climbTick(dt){
     climb.since = 0;
     climb.nextAt = rollInterval(f) / climb.target / (isExpert() ? 1.25 : 1) / (hasMod('tyrant') ? tyrantFloorFreq() : 1);   // wiki：Expert／Tyrant 被鎖定的機率提高 → 波次 +25%（⚠️ 幅度是我取的）
     let atk = rollAttack(f);
-    if (hasMod('tyrant')) atk = Math.round(atk * tyrantFloorMul());              // wiki：Tyrant 在同一層待愈久收到愈多垃圾
-    if (climb.alt > FLOORS[TOP_F - 1].m) atk = Math.max(1, Math.round(atk * (1 + Math.max(0, (climb.alt - FLOORS[TOP_F - 1].m + 300) / 2500))));   // F10 沒有更高的樓層，垃圾改跟高度走：每多 1000m 多一倍（原本 350m 太多）（⚠️ 倍率是推的：namu.wiki 說 16 行以上的洋紅色警示通常 2000m 以上才看到）
+    if (hasMod('tyrant')) atk = Math.min(7, Math.round(atk * tyrantFloorMul()));  // wiki：Tyrant 在同一層待愈久收到愈多垃圾（官方回放：每波最多 7）   // F10 沒有更高的樓層，垃圾改跟高度走：每多 1000m 多一倍（原本 350m 太多）（⚠️ 倍率是推的：namu.wiki 說 16 行以上的洋紅色警示通常 2000m 以上才看到）
     // wiki：超過 4 行的攻擊拆成多次 ≤4 送出，再乘上高度倍率；同一波共用一個換洞計畫
-    const sizes = []; while (atk > 0){ const part = Math.min(4, atk); atk -= part; sizes.push(Math.round(part * CLIMB_CFG.heightMul(f.n))); }
+    const sizes = [Math.max(1, Math.round(atk * CLIMB_CFG.heightMul(f.n)))];   // 官方回放：一波就是一整塊（impendingdamage 一筆），不拆
     const tot = sizes.reduce((a, b) => a + b, 0), plan = holePlan(tot);
     let o = 0, rawSum = 0; sizes.forEach((m, i) => { if (m > 0) rawSum += climbReceive(m, plan.slice(o, o + m), i === 0, true) || 0; o += m; });
     windupShow(rawSum);                                                // 同一波只出一顆星（以前每份 4 行各出一顆＝一堆小驚嘆號）
@@ -18354,16 +18379,15 @@ function qplSpecTick(o, dt){
   windupTick1(o, dt);
   specExtrasTick(o, dt);
   if (o.garbT <= 0){                                                       // 跟你自己一樣的波次模型：高樓層會有 ≥8 行的大波（驚嘆號 Windup）
-    const F = floorOf(o.alt); let atk = rollAttack(F, o.alt);
-    if (o.alt > FLOORS[TOP_F - 1].m) atk = Math.max(1, Math.round(atk * (1 + Math.max(0, (o.alt - FLOORS[TOP_F - 1].m + 300) / 2500))));
-    const M = o.mods || new Set(), sk = Math.max(.55, Math.min(1.05, ((o.p.prof && o.p.prof.apm) || o.pps * 40) / 130));   // 照他的實力縮放（觀戰的 AI 比真人弱，不縮會被垃圾直接衝上去）
+    const M = o.mods || new Set(), F = floorOf(o.alt); let atk = rollAttack(F, o.alt, M);
+    const sk = Math.max(.55, Math.min(1.05, ((o.p.prof && o.p.prof.apm) || o.pps * 40) / 130));   // 照他的實力縮放（觀戰的 AI 比真人弱，不縮會被垃圾直接衝上去）
     const el = (performance.now() - o.p.start) / 1000, fat = CLIMB_CFG.fatigue.filter(f => f.gmul && el >= f.t).reduce((a, f) => a + f.gmul, 0);
     const mul = sk * (1 + fat) * (M.has('damnation') ? .8 : 1) * (M.has('volatile') ? 2 : 1)                                    // 跟你一樣：疲勞的垃圾倍率、Damnation ×0.8、Volatile ×2
       * (M.has('laststand') ? (M.has('ab_laststand') ? 8 : M.has('fs_laststand') ? 5 : 3) : 1) * (M.has('ab_dice') || M.has('ab_damnation') ? 1.5 : 1);
     const tot = Math.max(1, Math.round(atk * CLIMB_CFG.heightMul(F.n) * mul)); o.sentIn = (o.sentIn || 0) + 1;
-    for (let left = tot; left > 0; ){ const part = Math.min(4 * Math.max(1, Math.round(CLIMB_CFG.heightMul(F.n))), left); left -= part; o.pending.push({ lines: part, t: performance.now() }); }
+    o.pending.push({ lines: tot, t: performance.now() });                  // 官方：一波一整塊，不拆
     o.garbFresh = true;
-    windupShow(tot, o); o.garbT = rollInterval(F) / (M.has('expert') || M.has('tyrant') ? 1.25 : 1) / (1 + CLIMB_CFG.targetStep * [180, 300, 420].filter(t => el >= t).length);   // 3／5／7 分鐘被盯得更兇
+    { const tg = 1 + CLIMB_CFG.targetStep * [180, 300, 420].filter(t => el >= t).length; windupShow(tot, o); o.garbT = rollInterval(F, o.alt, tg, M) / (M.has('expert') || M.has('tyrant') ? 1.25 : 1) / tg; }   // 3／5／7 分鐘被盯得更兇
   }
   const simple = uiDetail() < 2;
   if (o.anim && performance.now() >= o.anim.end){
