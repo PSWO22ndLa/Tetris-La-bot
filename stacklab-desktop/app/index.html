@@ -3799,7 +3799,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
 <section id="chme" class="hidden chscreen">
   <div class="homebar"><button class="tback" data-back="channel">BACK</button></div>
   <div class="chcol">
-    <div class="mehead"><h2>ME</h2><button class="control_button" id="meMyPage" title="Open in the standalone TETRA CHANNEL site">↗ MY PAGE</button><div class="metabs" id="meTabs"></div></div>
+    <div class="mehead"><h2>ME</h2><button class="control_button" id="meMyPage" title="Open in the standalone TETRA CHANNEL site">↗ MY PAGE</button><button class="control_button" id="meOpenRp" title="Open a replay file (.slreplay, or an official TETR.IO Quick Play .ttr)">OPEN REPLAY FILE</button><div class="metabs" id="meTabs"></div></div>
     <div id="meRecent"></div>
   </div>
 </section>
@@ -10682,8 +10682,8 @@ let lastWasRotation = false, lastKick = -1, combo = -1, b2b = -1, lastClear = ''
 let spawnSeq = 0;                           // 每生成一顆 +1（DEMO 用來判斷換新的一顆了）
 let clutchArm = false, clutchN = 0;
 const clutchOn = () => !(climb && climb.tc) && (!climb || !climb.custom || climb.custom.clutch !== false);
-// 官方 nolockout：40 LINES／BLITZ／ZEN／自訂房預設都關掉 lock out；QP（zenith）跟 TETRA LEAGUE 是開的
-const lockoutOn = () => !!climb && !climb.over && !(climb.tc) && !isZen() && (climb.custom ? climb.custom.nolockout === false : (climb.kind === 'qp' || climb.kind === 'league'));
+// 官方 nolockout：40 LINES／BLITZ／ZEN／自訂房／QP 都關掉 lock out；TETRA LEAGUE 是開的
+const lockoutOn = () => !!climb && !climb.over && !(climb.tc) && !isZen() && (climb.custom ? climb.custom.nolockout === false : climb.kind === 'league');   // 官方 QP 錄影檔 options.nolockout = true：QP 沒有 lock out（只會 block out）
 let finIn0 = 0, finSoft = false;   // Elegance：這顆生成時的按鍵數、有沒有用過軟降   // 上一顆有消行 → 這次生成被擋住可以 clutch；連續次數
 let clearMsg = null;                       // { lines:[{text,color,size}], t }
 
@@ -11625,13 +11625,139 @@ function rpExport(R){
 }
 // 官方：把回放檔拖進視窗就能看（官方是 .ttr，本站是 .slreplay）
 addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.items || []].some(i => i.kind === 'file')) e.preventDefault(); });
-addEventListener('drop', async e => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!f || !/\.slreplay$/i.test(f.name)) return; e.preventDefault();
-  try { const R = await rpDecode(f); R.saved = false; R.at = R.at || Date.now(); await rpSave(R); rvOpen(R, null); } catch(err){ say('NOT A STACK LAB REPLAY FILE'); } });
+addEventListener('drop', async e => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!f || !/\.(slreplay|ttrm?|json)$/i.test(f.name)) return; e.preventDefault(); rpOpenFile(f); });
 function rpImport(){
-  const i = document.createElement('input'); i.type = 'file'; i.accept = '.slreplay,application/json,application/gzip';
-  i.onchange = async () => { const f = i.files && i.files[0]; if (!f) return; try { const R = await rpDecode(f); R.saved = false; R.at = R.at || Date.now(); await rpSave(R); rvOpen(R, null); } catch(e){ say('NOT A STACK LAB REPLAY FILE'); } };
+  const i = document.createElement('input'); i.type = 'file'; i.accept = '.slreplay,.ttr,.ttrm,.json,application/json,application/gzip';
+  i.onchange = () => { const f = i.files && i.files[0]; if (f) rpOpenFile(f); };
   i.click();
 }
+/* ---- 官方 TETR.IO 回放（.ttr）----
+   官方回放只存「哪一幀按了什麼鍵」＋亂數種子，畫面要用官方引擎重跑才會出來（本站引擎跑不出一模一樣的結果）。
+   引擎不放進本站：要看的時候才從 tetr.io 載官方 tetrio.js（經 /tio 轉址），切出遊戲引擎那一段，
+   用官方伺服器驗回放的那條路（headless：不畫畫面、不放聲音）一幀一幀跑完整局，
+   每 2 幀轉成一張本站回放的快照，交給本站的回放播放器播。
+   官方 build 每次改版變數名都會變 → 這裡用特徵字串找出引擎的起訖和要補的幾個外部函式名，不寫死名字。 */
+const TIO_SAFE = new Set(['Math', 'Object', 'Array', 'JSON', 'Number', 'String', 'Symbol', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Error', 'TypeError', 'ReferenceError', 'SyntaxError', 'RangeError',
+  'parseInt', 'parseFloat', 'isNaN', 'isFinite', 'Infinity', 'NaN', 'undefined', 'Date', 'Boolean', 'Uint8Array', 'Uint16Array', 'Uint32Array', 'Int8Array', 'Int16Array', 'Int32Array', 'Float32Array', 'Float64Array',
+  'ArrayBuffer', 'DataView', 'console', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Reflect', 'Proxy', 'BigInt', 'encodeURIComponent', 'decodeURIComponent', 'globalThis', 'Function', 'RegExp',
+  'Intl', 'structuredClone', 'queueMicrotask', 'performance', 'TextEncoder', 'TextDecoder', 'Atomics', 'escape', 'unescape']);
+function tioBuild(js){
+  const cut = () => { throw new Error('ENGINE NOT FOUND'); };
+  const a0 = js.indexOf('this._seed=e%2147483647'); if (a0 < 0) cut();
+  const a = js.lastIndexOf('class ', a0), o0 = js.indexOf('this.OptionsTemplate={}', a); if (a < 0 || o0 < 0) cut();
+  const em = /([A-Za-z_$][\w$]*)\.init\(\),/g; em.lastIndex = o0; const e = em.exec(js); if (!e) cut();
+  const src = js.slice(a, e.index) + e[1] + '.init();';
+  const cap = re => { const m = src.match(re); if (!m) cut(); return m[1]; };
+  const N = {
+    typ: cap(/this\.OptionsTemplate\[e\]=t\.default;const n=([\w$]+)\(t\.default\)/),          // typeof 小工具
+    clone: cap(/static FormatOptions\(e,t,n=t\.username\)\{if\(t=([\w$]+)\(t\)/),               // 深拷貝
+    srv: cap(/IsServer:function\(t=!1\)\{return!\(t\|\|!e\.iom\.IsHeadless\(\)\)\|\|([\w$]+)\(\)/),
+    cli: cap(/OnClient:function\(t\)\{e\.iom\.IsHeadless\(\)\|\|([\w$]+)\(t\)/),
+    onsrv: cap(/OnServer:function\(t\)\{e\.iom\.IsHeadless\(\)\?t\(\):([\w$]+)\(t\)/),
+    set: cap(/void 0!==([\w$]+)&&\(t\.pro=/),                                                    // 玩家設定（只有畫面用得到）
+    eq: cap(/!([\w$]+)\.strictShallowEqual\(/),                                                  // fast-equals
+    fac: cap(/([\w$]+)=function\(e,t=\{\}\)\{const n=\{W:10,H:20/),                              // 建一局遊戲
+    rep: cap(/class ([\w$]+)\{static SLOWEST_PROVISION_SPEED/),                                   // 回放資料
+    con: cap(/const ([\w$]+)=\{minotypes:\["z","l","o","s","i","j","t"\]/)            // 方塊形狀等常數
+  };
+  // 引擎碰到的其他外部名字（畫面、聲音、網路…headless 不會真的用到）一律給一個什麼都吞的假物件；引擎寫的全域變數關在 own 裡，不會弄髒本站的 window
+  const own = Object.create(null), stubs = Object.create(null);
+  const mk = () => { const f = function(){ return p; }; const p = new Proxy(f, { get(t, k){ return k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : k === Symbol.iterator ? function*(){} : p; },
+    apply(){ return p; }, construct(){ return p; }, set(){ return true; }, has(){ return true; } }); return p; };
+  const scope = new Proxy(own, {
+    has(t, k){ return typeof k === 'string' && k !== '__X'; },
+    get(t, k){ if (k === Symbol.unscopables) return undefined; if (k in own) return own[k]; if (TIO_SAFE.has(k)) return globalThis[k]; return stubs[k] || (stubs[k] = mk()); },
+    set(t, k, v){ own[k] = v; return true; }
+  });
+  const eq = (x, y) => { if (x === y) return true; if (!x || !y || typeof x !== 'object' || typeof y !== 'object' || Array.isArray(x) !== Array.isArray(y)) return false;
+    const kx = Object.keys(x), ky = Object.keys(y); if (kx.length !== ky.length) return false; for (const k of kx) if (!Object.prototype.hasOwnProperty.call(y, k) || x[k] !== y[k]) return false; return true; };
+  const pre = `function ${N.typ}(e){const t=Object.prototype.toString.call(e);return ${N.typ}.cached[t]?${N.typ}.cached[t]:${N.typ}.cached[t]=t.substring(8,t.length-1).toLowerCase()}${N.typ}.cached={};` +
+    `function ${N.clone}(e){return void 0===e?e:JSON.parse(JSON.stringify(e))}function ${N.srv}(){return!1}function ${N.cli}(e){}function ${N.onsrv}(e){}` +
+    `const ${N.set}=__X.set,${N.eq}={strictShallowEqual:__X.eq};`;
+  const X = { set: new Proxy({}, { get(o, k){ return o[k] || (o[k] = {}); } }), eq };
+  const run = new Function('__S', '__X', `with(__S){${pre}{${src}\n__X.fac=${N.fac};__X.rep=${N.rep};__X.defs=${N.con}.tetrominoes;}}`);
+  run(scope, X);
+  return { fac: X.fac, rep: X.rep, defs: X.defs };
+}
+// 跑完一局，轉成本站回放（R）的格式。只做 QUICK PLAY（gamemode zenith／zenithex）
+const TIO_PC = { i: 'I', j: 'J', l: 'L', o: 'O', s: 'S', t: 'T', z: 'Z', i5: 'I5' };
+const TIO_CELL = { i: 1, j: 2, l: 3, o: 4, s: 5, t: 6, z: 7, i5: 1 };
+function tioSimulate(eng, file, onProg){
+  const rep = file.replay, Rp = eng.rep;
+  const sl = Rp.prototype.SetLatencyMode;
+  const B = new Rp(rep);
+  B.SetLatencyMode = function(m){ return sl.call(this, Rp.PROVISION_SPEED_LOOKUP[m] ? m : 'xhigh'); };
+  const g = new eng.fac('replay', { replay: B });
+  g.setGame(Rp.FormatOptions(file.gamemode, B.options, (file.users && file.users[0] && file.users[0].username) || '')); g.setHeadless(true); g.startGame();
+  const S = g.state, end = B.GetEndEventFrame(), W = S.setoptions.boardwidth || 10, Hh = S.setoptions.boardheight + S.setoptions.boardbuffer;
+  const frames = [];
+  let lastG = null, pp = -1;
+  const snap = f => {
+    const bd = S.board, gg = new Uint8Array(W * Hh);
+    for (let y = 0; y < Hh && y < bd.length; y++) for (let x = 0; x < W; x++){ const c = bd[y][x]; if (c) gg[y * W + x] = TIO_CELL[c] || 8; }
+    let same = !!lastG; if (same) for (let i = 0; i < gg.length; i++) if (gg[i] !== lastG[i]){ same = false; break; }
+    if (!same) lastG = gg;
+    const fa = S.falling, st = S.stats, z = st.zenith || {};
+    let a = null;
+    if (fa && fa.type && !(fa.flags & 128) && TIO_PC[fa.type]){
+      const def = eng.defs && eng.defs[fa.type];
+      if (def){ const m = def.matrix, cells = m.data[fa.r].map(([cx, cy]) => [fa.x + cx - m.dx, Math.ceil(fa.y + cy - m.dy)]);
+        a = [TIO_PC[fa.type], fa.r, cells]; }
+    }
+    frames.push({ t: f * 1000 / 60, g: lastG, a, h: S.hold ? TIO_PC[S.hold] || null : null, hu: !!S.holdlocked, q: S.bag.slice(0, 5).map(p => TIO_PC[p] || 'I'),
+      c: (st.combo || 0) - 1, b: (st.btb || 0) - 1,
+      st: { elapsed: f * 1000 / 60, lines: st.lines, pieces: st.piecesplaced, inputs: st.inputs, score: st.score, sent: st.garbage.sent, recv: st.garbage.received, garbCleared: st.garbage.cleared,
+        alt: z.altitude || 0, csp: Math.max(1, Math.floor(z.rank || 1)), prog: ((z.rank || 1) % 1) * 4 * Math.max(1, Math.floor(z.rank || 1)), fire: S.fire || 0, cstreak: S.cancelstreak || 0 },
+      m: null, pd: (S.impendingdamage || []).filter(e => e.amt).map(e => [e.amt, 1000]), sh: [] });
+  };
+  for (let f = 0; g.isPlaying() && f <= end + 1; f++){
+    g.doFrame();
+    const p = S.stats.piecesplaced;
+    if (f % 2 === 0 || p !== pp){ snap(f); pp = p; }
+    if (onProg && f % 600 === 0) onProg(f / Math.max(1, end));
+  }
+  snap(end);
+  return { frames, opts: S.setoptions, stats: S.stats };
+}
+
+let TIO_ENG = null;
+async function tioEngine(){
+  if (TIO_ENG) return TIO_ENG;
+  const base = location.protocol.startsWith('http') ? '/tio/' : 'https://tetr.io/';
+  let src = 'js/tetrio.js';
+  try { const html = await (await fetch(base)).text(), m = html.match(/<script[^>]+src="\/?([^"]*tetrio\.js[^"]*)"/); if (m) src = m[1]; } catch(e){}
+  const r = await fetch(base + src); if (!r.ok) throw new Error('fetch ' + r.status);
+  return (TIO_ENG = tioBuild(await r.text()));
+}
+const isTioFile = (name, J) => /\.ttrm?$/i.test(name || '') || !!(J && J.replay && (Array.isArray(J.replay.events) || Array.isArray(J.replay.leaderboard)) && J.gamemode);
+// 官方的方塊位置（每一格的座標）→ 本站 active 的 {type, rot, x, y}（SHAPES 的方框左上角）
+function tioActive(a){
+  if (!a) return null; const [type, rot, cells] = a, sh = SHAPES[type] && SHAPES[type][rot & 3]; if (!sh) return null;
+  const sx = Math.min(...sh.map(c => c[0])), sy = Math.min(...sh.map(c => c[1])), cx = Math.min(...cells.map(c => c[0])), cy = Math.min(...cells.map(c => c[1]));
+  return [type, rot, cx - sx, cy - sy];
+}
+async function tioOpen(J){
+  const gm = J.gamemode;
+  if (gm !== 'zenith' && gm !== 'zenithex'){ say('ONLY QUICK PLAY REPLAYS FOR NOW'); return; }
+  say('LOADING THE OFFICIAL ENGINE…');
+  let eng; try { eng = await tioEngine(); } catch(e){ console.warn(e); say('COULD NOT LOAD THE OFFICIAL ENGINE FROM TETR.IO'); return; }
+  let out; try { out = tioSimulate(eng, J); } catch(e){ console.warn(e); say('THIS REPLAY COULD NOT BE PLAYED'); return; }
+  const o = out.opts, mods = (o.zenith_mods || []).map(MOD_FROM_API).filter(Boolean);
+  if (o.zenith_expert && !mods.includes('expert') && !mods.some(m => MOD_FROM_API('expert_reversed') === m)) mods.push('expert');
+  const who = (J.users && J.users[0] && J.users[0].username) || o.username || '';
+  const R = { kind: 'qp', opts: { rpMods: mods, tio: true }, at: Date.parse(J.ts) || Date.now(), who, res: null, saved: false, done: true,
+    frames: out.frames.map(f => ({ ...f, a: tioActive(f.a) })) };
+  R.sum = rpSummary(R);
+  try { await rpSave(R); } catch(e){}
+  rvOpen(R, null);
+}
+async function rpOpenFile(f){
+  let J = null;
+  try { if (/\.(ttrm?|json)$/i.test(f.name)) J = JSON.parse(await f.text()); } catch(e){}
+  if (J && isTioFile(f.name, J)) return tioOpen(J);
+  try { const R = await rpDecode(f); R.saved = false; R.at = R.at || Date.now(); await rpSave(R); rvOpen(R, null); } catch(e){ say('NOT A REPLAY FILE'); }
+}
+
 function rpTick(dt){
   const P = climb.rp, F = P.R.frames;
   if (P.playing){ P.t = Math.min(P.dur, P.t + dt * P.speed); if (P.t >= P.dur){ const m = P.end || 'end';                                 // 官方：播完 → 離開（預設）／停住／0.5 秒後從頭
@@ -14173,6 +14299,7 @@ function renderLB(){
     .catch(() => { if (L.dataset.want === want) L.innerHTML = none('COULD NOT REACH TETRA CHANNEL'); });
 }
 let meTab = 'recent';
+document.addEventListener('click', e => { if (e.target && e.target.id === 'meOpenRp') rpImport(); });
 document.addEventListener('click', e => { if (e.target && e.target.id === 'meMyPage'){ const t = loadProfile().tio; if (t && t.user) window.open('https://ch.tetr.io/u/' + encodeURIComponent(t.user), '_blank', 'noopener'); else openProfile(); } });   // 官方 MY PAGE：有連結 TETR.IO 帳號就開 TETRA CHANNEL，沒有就開本機個人頁
 // TETRA CHANNEL › ME：照官方 Ta.loadRecords 的列（.scroller_block.record_item：record_owner／record_ts／record_result／record_extra，CSS 是官方原樣）
 //   RECENT、TETRA LEAGUE：不顯示名次（noindex nofirst）；單一模式：左邊是第幾筆、名字的位置改放時間（noname）
