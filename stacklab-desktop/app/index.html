@@ -2645,8 +2645,17 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   /* 大字旁的 mod 圖示：官方是一排小圖，不是一顆大菱形 */
   .obig .mods{ font-size:.36em; margin-left:.35em; vertical-align:.55em; white-space:nowrap; }
   .obig .mods > *{ display:inline-block; width:1em !important; height:1em !important; max-width:1em; max-height:1em; margin:0 .08em; vertical-align:middle; }   /* 不能動 background-size：.mflat 是 9×2 的圖集，靠 900% 200% 切出單顆 */
-  body #soloRes.rvrec, body.tbg #soloRes.rvrec{ background:#060a07 !important; }   /* 從紀錄打開的結算頁：整頁蓋住後面的選單 */
-  #soloRes.rvrec .orid{ white-space:normal; word-break:break-all; font-size:1.6em; } @media (max-width:640px){ #soloRes.rvrec .orid{ font-size:1.15em; } }   /* 官方 ID 24 字元：手機上整段看得到，不要切成 … */
+  body #soloRes.rvrec, body.tbg #soloRes.rvrec{ background:rgba(0,0,0,.55) !important; }   /* 官方：後面看得到選單背景圖（選單本身收掉） */
+  body.rvmode section:not(#qpResult):not(#tlRes):not(#soloRes), body.rvmode #foot{ visibility:hidden; }
+  #soloRes.rvrec .obig .mods{ display:block; font-size:.3em; margin:.15em 0 0; line-height:1; }   /* mod 圖示：數字下面置中 */
+  #soloRes.rvrec .rvhatch{ min-height:5em; background:repeating-linear-gradient(-45deg, rgba(255,255,255,.06) 0 1em, rgba(0,0,0,.25) 1em 2em); border:0; box-shadow:none; }
+  #soloRes.rvrec .oscr{ padding-left:0; padding-right:0; }
+  #soloRes.rvrec .oblk{ box-sizing:border-box; width:auto; max-width:820px; margin-left:max(1.5em, 14%); margin-right:max(1em, 10%); }   /* 官方：面板在 BACK 右邊，兩側都留邊 */
+  @media (max-width:640px){ #soloRes.rvrec .oblk{ margin-left:max(1em, 11%); margin-right:max(.6em, 6%); } #soloRes.rvrec .rinfo{ gap:.3em; } #soloRes.rvrec .rinfo .owr{ font-size:.7em; padding-left:.5em; padding-right:.5em; } #soloRes.rvrec .orid{ min-width:0; } }
+  #soloRes.rvrec .orid small{ font-size:.55em; opacity:.6; margin-right:.3em; letter-spacing:.05em; }
+  #soloRes.rvrec .ohi p{ font-size:.75em; opacity:.6; margin:.1em; }
+  #soloRes.rvrec .ohi h1 small{ font-size:.5em; opacity:.6; margin-left:.05em; }   /* 從紀錄打開的結算頁：整頁蓋住後面的選單 */
+  #soloRes.rvrec .orid{ white-space:nowrap; font-size:1.6em; } @media (max-width:640px){ #soloRes.rvrec .orid{ font-size:.8em; } }   /* 官方 ID 24 字元：手機上整段看得到，不要切成 … */
   body.rvmode #foot{ visibility:hidden; }   /* 底下的提示列（TRACK YOUR PROGRESS…）會疊在結算頁底列上 */
   #soloRes .sr-ft b{ font-weight:400; color:#fff; }
   #soloRes .sr-ft span{ font-size:.75em; line-height:1.2; }
@@ -14527,26 +14536,28 @@ function qpRecPage(R, back, rec){
   if (z.fin) fu.push(['finesse %', `${(z.fin.perfect / Math.max(1, pieces) * 100).toFixed(2)}%`], ['finesse faults', num(z.fin.faults)]);
   const kp = rows => rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
   const hd = z.hd || { arr: '—', das: '—', sdf: '—' }, who = String(z.who || R.who || 'ANON'), rid = R.tioId ? 'R:' + R.tioId : (R.id ? 'R:' + (+String(R.id).replace(/^r/, '') || 0).toString(16) : '—');
-  const big = `${Math.floor(alt).toLocaleString('en-US')}<span class="ms">.${Math.floor(alt % 1 * 10)}</span><span class="unit">M</span>${mods.length ? `<span class="mods">${modFlatHTML(mods)}</span>` : ''}`;
+  const big = `${Math.floor(alt).toLocaleString('en-US')}<span class="ms">.${Math.floor(alt % 1 * 10)}</span><span class="unit">M</span>${mods.length ? `<span class="mods">${modFlatHTML(mods)}</span>` : ''}`;   // 官方：mod 圖示是數字下面置中一排小圖
   const el = $('soloRes'), keep = document.createDocumentFragment(); while (el.firstChild) keep.appendChild(el.firstChild);
   RV = { el, keep, cls: el.className, id: 'soloRes', qpres: document.body.classList.contains('qpres') };
   document.body.classList.add('rvmode');
   el.className = 'on ttetra isreplay rvrec'; el.dataset.t = 'tetra'; el.scrollTop = 0;
   el.innerHTML = `<div class="sr-hd">RESULTS</div><div class="sr-body"><div class="homebar"><button class="tback" id="srBack">BACK</button></div><div class="oscr">
     <div class="oblk"><h1>FINAL ALTITUDE</h1><p class="obig">${big}</p></div>
-    <div class="oblk rinfo"><div class="orid"><small>REPLAY ID</small>${tlEsc(rid)}</div><button class="owr" id="srDl" title="Download this replay as a file">${RP_DL_SVG}</button><button class="owr" id="srRep">REPLAY</button></div>
+    <div class="oblk rinfo"><div class="orid"><small>REPLAY ID:</small>${tlEsc(rid)}</div><button class="owr" id="srX" title="Share on X">𝕏</button><button class="owr" id="srDl" title="Download this replay as a file">${RP_DL_SVG}</button><button class="owr" id="srRep">REPLAY</button></div>
+    <div class="oblk rvhatch" aria-hidden="true"></div>
     <div class="oblk"><h1>STATS</h1><div class="ogrp"><button class="obtn on" data-tab="ov">OVERVIEW</button><button class="obtn" data-tab="fu">FULL</button></div>
       <table class="okp" data-tab="ov">${kp(ov)}</table><table class="okp" data-tab="fu" hidden>${kp(fu)}</table></div>
     <div class="oblk"><h1>HANDLING</h1><div class="ofr">
-      <div class="ohi" title="Automatic Repeat Rate: the speed at which tetrominoes move when holding down movement keys, measured in frames per movement."><p>ARR</p><h1>${hd.arr}</h1></div>
-      <div class="ohi" title="Delayed Auto Shift: the time between the initial keypress and the start of its automatic repeat movement, measured in frames."><p>DAS</p><h1>${hd.das}</h1></div>
-      <div class="ohi" title="Soft Drop Factor: the factor with which soft drops change the gravity speed."><p>SDF</p><h1>${hd.sdf}</h1></div></div></div>
+      <div class="ohi" title="Automatic Repeat Rate: the speed at which tetrominoes move when holding down movement keys, measured in frames per movement."><p>ARR</p><h1>${hd.arr}<small>F</small></h1></div>
+      <div class="ohi" title="Delayed Auto Shift: the time between the initial keypress and the start of its automatic repeat movement, measured in frames."><p>DAS</p><h1>${hd.das}<small>F</small></h1></div>
+      <div class="ohi" title="Soft Drop Factor: the factor with which soft drops change the gravity speed."><p>SDF</p><h1>${hd.sdf}<small>X</small></h1></div></div></div>
   </div></div><div class="sr-ft"><span>${ex ? 'EXPERT QUICK PLAY' : 'QUICK PLAY'} played by <b>${tlEsc(who.toUpperCase())}</b> on ${new Date(R.at || Date.now()).toLocaleString()}</span></div>`;
   const bye = () => { rvClose(); if (back) setScreen(back); };
   $('srBack').onclick = bye;
   $('srRep').onclick = () => { rvClose(); rpOpen(R, () => qpRecPage(R, back, rec)); };
   try { const w = bgmForScreen(back || 'home'); if (ZM.key) zmStop(); if (w === 'KEEP'){ if (!BGM.cur || BGM.el && BGM.el.paused) bgm(BGM.want || 'kuchu-toshi'); } else if (w) bgm(w); } catch(e){}
   $('srDl').onclick = () => rpExport(R);
+  $('srX').onclick = () => { const t = `${ex ? 'EXPERT QUICK PLAY' : 'QUICK PLAY'}: ${alt.toFixed(1)}m in ${T.m}:${T.s}.${T.ms}`; window.open('https://x.com/intent/tweet?text=' + encodeURIComponent(t), '_blank', 'noopener'); };   // 官方：結算頁的 X 分享鈕
   el.querySelectorAll('.ogrp .obtn').forEach(b => b.onclick = () => { el.querySelectorAll('.ogrp .obtn').forEach(x => x.classList.toggle('on', x === b)); el.querySelectorAll('table.okp').forEach(tb => tb.hidden = tb.dataset.tab !== b.dataset.tab); });
 }
 function rvOpen(R, back, rec){
