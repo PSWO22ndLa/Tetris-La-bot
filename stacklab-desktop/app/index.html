@@ -11627,8 +11627,8 @@ function rpExport(R){
 addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.items || []].some(i => i.kind === 'file')) e.preventDefault(); });
 addEventListener('drop', async e => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!f || !/\.(slreplay|ttrm?|json)$/i.test(f.name)) return; e.preventDefault(); rpOpenFile(f); });
 function rpImport(){
-  const i = document.createElement('input'); i.type = 'file'; i.accept = '.slreplay,.ttr,.ttrm,.json,application/json,application/gzip';
-  i.onchange = () => { const f = i.files && i.files[0]; if (f) rpOpenFile(f); };
+  const i = document.createElement('input'); i.type = 'file'; i.style.display = 'none'; document.body.appendChild(i);
+  i.onchange = () => { const f = i.files && i.files[0]; i.remove(); if (f) rpOpenFile(f); };
   i.click();
 }
 /* ---- 官方 TETR.IO 回放（.ttr）----
@@ -11736,12 +11736,14 @@ function tioActive(a){
   const sx = Math.min(...sh.map(c => c[0])), sy = Math.min(...sh.map(c => c[1])), cx = Math.min(...cells.map(c => c[0])), cy = Math.min(...cells.map(c => c[1]));
   return [type, rot, cx - sx, cy - sy];
 }
+// 開回放檔的提示：say() 只在遊戲畫面的狀態列看得到，ME 頁上會「沒反應」→ 同時跳右下角通知
+const rpSay = (msg, col) => { say(msg); try { tioNotify({ msg, color: col || '#FFFFFF', timeout: 6000 }); } catch(e){} };
 async function tioOpen(J){
   const gm = J.gamemode;
-  if (gm !== 'zenith' && gm !== 'zenithex'){ say('ONLY QUICK PLAY REPLAYS FOR NOW'); return; }
-  say('LOADING THE OFFICIAL ENGINE…');
-  let eng; try { eng = await tioEngine(); } catch(e){ console.warn(e); say('COULD NOT LOAD THE OFFICIAL ENGINE FROM TETR.IO'); return; }
-  let out; try { out = tioSimulate(eng, J); } catch(e){ console.warn(e); say('THIS REPLAY COULD NOT BE PLAYED'); return; }
+  if (gm !== 'zenith' && gm !== 'zenithex'){ rpSay(`ONLY QUICK PLAY REPLAYS FOR NOW (THIS ONE IS ${String(gm || '?').toUpperCase()})`, '#FFD800'); return; }
+  rpSay('LOADING THE OFFICIAL ENGINE FROM TETR.IO…');
+  let eng; try { eng = await tioEngine(); } catch(e){ console.warn(e); rpSay(`COULD NOT LOAD THE OFFICIAL ENGINE FROM TETR.IO (${e && e.message || e})`, '#FF4040'); return; }
+  let out; try { out = tioSimulate(eng, J); } catch(e){ console.warn(e); rpSay(`THIS REPLAY COULD NOT BE PLAYED (${e && e.message || e})`, '#FF4040'); return; }
   const o = out.opts, mods = (o.zenith_mods || []).map(MOD_FROM_API).filter(Boolean);
   if (o.zenith_expert && !mods.includes('expert') && !mods.some(m => MOD_FROM_API('expert_reversed') === m)) mods.push('expert');
   const who = (J.users && J.users[0] && J.users[0].username) || o.username || '';
@@ -11753,9 +11755,10 @@ async function tioOpen(J){
 }
 async function rpOpenFile(f){
   let J = null;
-  try { if (/\.(ttrm?|json)$/i.test(f.name)) J = JSON.parse(await f.text()); } catch(e){}
+  rpSay(`OPENING ${String(f.name || 'FILE').toUpperCase()}…`);
+  try { const h = new Uint8Array(await f.slice(0, 1).arrayBuffer()); if (h[0] === 0x7b) J = JSON.parse(await f.text()); } catch(e){}   // 開頭是 { → JSON（官方 .ttr／.ttrm，副檔名不管）
   if (J && isTioFile(f.name, J)) return tioOpen(J);
-  try { const R = await rpDecode(f); R.saved = false; R.at = R.at || Date.now(); await rpSave(R); rvOpen(R, null); } catch(e){ say('NOT A REPLAY FILE'); }
+  try { const R = await rpDecode(f); R.saved = false; R.at = R.at || Date.now(); await rpSave(R); rvOpen(R, null); } catch(e){ rpSay('NOT A REPLAY FILE (.ttr OR .slreplay)', '#FF4040'); }
 }
 
 function rpTick(dt){
