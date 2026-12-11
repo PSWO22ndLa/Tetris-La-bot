@@ -65,7 +65,7 @@ function lbMovesB(bb, type){
     if (!G20 && lbFitsB(bb, P, x, y + 1)) push(x, y + 1, r, 0, -1);
     else {
       const spin = l ? lbSpinB(bb, type, r, x, y, k) : 0;
-      const O = P.ord || (P.ord = P.cells.map(([cx, cy]) => cy * W + cx).sort((a, b) => a - b)), base = y * W + x;   // 格子順序只跟形狀有關 → 排一次就好
+      const O = P.ordW === W ? P.ord : (P.ordW = W, P.ord = P.cells.map(([cx, cy]) => cy * W + cx).sort((a, b) => a - b)), base = y * W + x;   // 格子順序只跟形狀有關 → 排一次就好
       if (O.length === 4){ const ck = (((base + O[0]) * 512 + base + O[1]) * 512 + base + O[2]) * 512 + base + O[3], prev = out.get(ck);
         if (!prev || spin > prev.spin) out.set(ck, { type, rot: r, x, y, spin, cells: [base + O[0], base + O[1], base + O[2], base + O[3]] }); }
       else { const c = O.map(v => base + v), ck = c.join(','), prev = out.get(ck); if (!prev || spin > prev.spin) out.set(ck, { type, rot: r, x, y, spin, cells: c }); }
