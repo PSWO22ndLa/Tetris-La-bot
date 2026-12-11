@@ -266,7 +266,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   @media (max-width:640px){ #replay, #replaytools{ font-size:11px; } #replay .data{ left:8.4em; font-size:1.2em; top:.7em; white-space:nowrap; overflow:hidden; right:5em; } }
   body.rpmode #stage{ padding-bottom:110px; box-sizing:border-box; }
   body.rpmode #gameBar, body.rpmode #recBtn{ visibility:hidden; }
-  body.rvmode .chscreen, body.rvmode main{ visibility:hidden; } body.rvmode #soloRes, body.rvmode #qpResult, body.rvmode #tlRes{ visibility:visible; }
+  body.rvmode .chscreen, body.rvmode main, body.rvmode > header{ visibility:hidden; } body.rvmode #soloRes, body.rvmode #qpResult, body.rvmode #tlRes{ visibility:visible; }
   #replaytools_graph canvas{ position:absolute; inset:0; width:100%; height:100%; }
   .chscreen .record_item, .chscreen .scroller_block.nothing{ box-sizing:content-box; width:70vw; max-width:calc(100% - 2em - 6px); padding:1em; margin:0 0 1em; position:relative; font-family:var(--hunf); text-align:left;
     background-color:rgb(36,62,37); border:3px solid; border-color:rgb(69,121,79) rgb(29,50,32) rgb(22,36,25) rgb(61,98,66); box-shadow:#000 0 0 8px; border-radius:3px; color:#fff; }
@@ -11538,7 +11538,7 @@ function rpSnap(){
 }
 function rpRecTick(dt){
   const R = RP_REC; if (!R || R.done || !climb || climb.rp || climb.cd) return;
-  if (climb.over){ rpSnap(); R.done = true; if (R.frames.length > 5){ RP_LAST = R; rpSaveSoon(R); rpGrabResults(R); } return; }
+  if (climb.over){ rpSnap(); R.done = true; if (R.kind === 'qp') try { R.zs = rpZenStats(); } catch(e){} if (R.frames.length > 5){ RP_LAST = R; rpSaveSoon(R); rpGrabResults(R); } return; }
   R.acc += dt; if (R.acc < 1000 / 30) return; R.acc = 0;
   if (R.frames.length < 60000) rpSnap();
 }
@@ -11573,7 +11573,7 @@ async function rpEncode(R){
   const pool = [], idx = new Map(), gi = g => { if (!g) return null; let i = idx.get(g); if (i == null){ i = pool.length; idx.set(g, i); pool.push(rpB64e(g)); } return i; };
   const frames = R.frames.map(f => ({ ...f, g: gi(f.g), ob: gi(f.ob), st: rpRound(f.st), pd: f.pd.map(([a, b]) => [a, Math.round(b)]), sh: f.sh.map(([a, b, c]) => [a, b, Math.round(c)]), m: f.m ? { ...f.m, age: Math.round(f.m.age) } : null }));
   let opts = {}; try { opts = JSON.parse(JSON.stringify(R.opts)); } catch(e){}
-  const txt = JSON.stringify({ v: 1, kind: R.kind, opts, at: R.at || Date.now(), sum: rpSummary(R), who: R.who || '', res: R.res || null, pool, frames });
+  const txt = JSON.stringify({ v: 1, kind: R.kind, opts, at: R.at || Date.now(), sum: rpSummary(R), who: R.who || '', res: R.res || null, zs: R.zs || null, tioId: R.tioId || null, pool, frames });
   if (typeof CompressionStream === 'undefined') return new Blob([txt], { type: 'application/json' });
   return await new Response(new Blob([txt]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
 }
@@ -11582,7 +11582,7 @@ async function rpDecode(blob){
   const txt = head[0] === 0x1f && head[1] === 0x8b ? await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text() : await blob.text();
   const J = JSON.parse(txt); if (!J || !Array.isArray(J.frames) || !J.frames.length) throw new Error('not a replay');
   const pool = (J.pool || []).map(rpB64d);
-  return { kind: J.kind, opts: J.opts || {}, at: J.at, sum: J.sum, who: J.who || '', res: J.res || null, saved: true, done: true, frames: J.frames.map(f => ({ ...f, g: pool[f.g], ob: f.ob == null ? null : pool[f.ob] })) };
+  return { kind: J.kind, opts: J.opts || {}, at: J.at, sum: J.sum, who: J.who || '', res: J.res || null, zs: J.zs || null, tioId: J.tioId || null, saved: true, done: true, frames: J.frames.map(f => ({ ...f, g: pool[f.g], ob: f.ob == null ? null : pool[f.ob] })) };
 }
 const rpIdx = () => { try { return JSON.parse(localStorage.getItem('bp:rpidx') || '[]'); } catch(e){ return []; } };
 const rpIdxSave = L => { try { localStorage.setItem('bp:rpidx', JSON.stringify(L.slice(0, RP_MAX))); } catch(e){} };
@@ -11749,9 +11749,15 @@ async function tioOpen(J){
   const who = (J.users && J.users[0] && J.users[0].username) || o.username || '';
   const R = { kind: 'qp', opts: { rpMods: mods, tio: true }, at: Date.parse(J.ts) || Date.now(), who, res: null, saved: false, done: true,
     frames: out.frames.map(f => ({ ...f, a: tioActive(f.a) })) };
+  const rs = J.replay.results || {}, u = rs.stats || out.stats, ag = rs.aggregatestats || {}, zz = u.zenith || {}, h = o.handling || {}, cl = u.clears || {};
+  R.tioId = J.id || null;
+  R.zs = { secs: (u.finaltime || 0) / 1000, alt: zz.altitude || 0, floor: zz.floor || 0, kos: u.kills || 0, avgCsp: (zz.avgrankpts || 0) / (60 * Math.max(.001, (u.finaltime || 0) / 1000)), peakCsp: zz.peakrank || 1,
+    apm: ag.apm, pps: ag.pps, vs: ag.vsscore, sent: (u.garbage || {}).sent || 0, recv: (u.garbage || {}).received || 0, pieces: u.piecesplaced || 0, inputs: u.inputs || 0, holds: u.holds || 0, lines: u.lines || 0,
+    n: [0, cl.singles || 0, cl.doubles || 0, cl.triples || 0, cl.quads || 0], tspins: u.tspins || 0, tc: cl, pc: cl.allclear || 0, mc: (u.topcombo || 0) - 1, mb: (u.topbtb || 0) - 1,
+    fin: u.finesse ? { faults: u.finesse.faults || 0, perfect: u.finesse.perfectpieces || 0 } : null, mods, expert: !!o.zenith_expert, who, hd: { arr: h.arr, das: h.das, sdf: h.sdf >= 41 ? '∞' : h.sdf } };
   R.sum = rpSummary(R);
   try { await rpSave(R); } catch(e){}
-  rvOpen(R, null);
+  rvOpen(R, 'home');
 }
 async function rpOpenFile(f){
   let J = null;
@@ -14341,18 +14347,74 @@ function renderMe(){
     let rp = g.rp && idx.find(e => e.id === g.rp);
     if (!rp){ rp = pool.find(e => Math.abs(e.at - g.t) < 15 * 60 * 1000 && e.at <= g.t + 2000 && (g.mode === 'tl' ? e.kind === 'league' : ['qp', 'exqp', 'chqp'].includes(g.mode) ? e.kind === 'qp' : e.sub === g.mode)); }
     if (rp) pool = pool.filter(e => e !== rp);
-    return `<div class="scroller_block record_item ns${i === 0 ? ' record_first' : ''}" data-rp="${rp ? rp.id : ''}"><div class="record_grade ns">${i + 1}</div><div class="record_owner">${own}</div><div class="record_ts">${new Date(g.t).toLocaleString()}</div><div class="record_result">${res}</div><div class="record_extra">${ex}</div></div>`;
+    return `<div class="scroller_block record_item ns${i === 0 ? ' record_first' : ''}" data-rp="${rp ? rp.id : ''}" data-i="${i}"><div class="record_grade ns">${i + 1}</div><div class="record_owner">${own}</div><div class="record_ts">${new Date(g.t).toLocaleString()}</div><div class="record_result">${res}</div><div class="record_extra">${ex}</div></div>`;
   }).join('') : '<div class="scroller_block ns nothing">NO RECORDS</div>';
-  st.querySelectorAll('.record_item').forEach(r => r.onclick = () => { sfxEv('menuhit', 'menuhit3', 'menuclick'); if (r.dataset.rp) rvOpenId(r.dataset.rp, 'chme'); else say('NO REPLAY SAVED FOR THIS GAME'); });
+  st.querySelectorAll('.record_item').forEach(r => r.onclick = () => { sfxEv('menuhit', 'menuhit3', 'menuclick'); if (r.dataset.rp) rvOpenId(r.dataset.rp, 'chme', games[+r.dataset.i]); else say('NO REPLAY SAVED FOR THIS GAME'); });
 }
 /* 紀錄 → 結算頁 → 回放（官方 Js.loadReplay）：回放檔裡存了那一局結算頁的畫面（R.res），打開時暫時換進結算頁的容器，離開時把原本的內容放回去 */
 let RV = null;
-async function rvOpenId(id, back){ try { const R = await rpDecode(await rpStoreGet(id)); R.id = id; rvOpen(R, back); } catch(e){ say('REPLAY NOT FOUND'); } }
+async function rvOpenId(id, back, rec){ try { const R = await rpDecode(await rpStoreGet(id)); R.id = id; rvOpen(R, back, rec); } catch(e){ say('REPLAY NOT FOUND'); } }
 function rvClose(){
   const V = RV; if (!V) return; RV = null; document.body.classList.remove('rvmode');
   V.el.innerHTML = ''; V.el.appendChild(V.keep); V.el.className = V.cls; if (V.id === 'qpResult') document.body.classList.toggle('qpres', V.qpres);
 }
-function rvOpen(R, back){
+
+// 官方紀錄頁打開一局 QP（Js.loadReplay → #results）要的數字：一局結束時存一份進回放（R.zs）
+function rpZenStats(){
+  const c = climb, st = c.st || { n: [0, 0, 0, 0, 0], spins: 0, pc: 0, mc: 0, mb: 0 }, h = handling(), fr = v => +(v / (1000 / 60)).toFixed(1);
+  return { secs: c.elapsed / 1000, alt: c.alt, kos: c.kos || 0, peakPos: c.peakPos || null, finalPos: c.finalPos || null, avgCsp: (c.cspSum || 0) / Math.max(c.elapsed, 1), peakCsp: c.cspPeak || 1,
+    sent: c.sent || 0, recv: c.recv || 0, cleared: c.garbCleared || 0, pieces: c.pieces || 0, inputs: c.inputs || 0, holds: c.holds || 0, lines: c.lines || 0,
+    n: st.n.slice(), spins: st.spins || 0, pc: st.pc || 0, mc: st.mc || 0, mb: st.mb || 0, fin: c.fin ? { faults: c.fin.faults || 0, perfect: c.fin.perfect || 0 } : null,
+    mods: [...c.mods], who: profName(), hd: { arr: fr(h.arr), das: fr(h.das), sdf: h.sdf === Infinity ? '∞' : h.sdf } };
+}
+// 官方 Js.loadReplay（solo）：紀錄頁點一局 → 通用的結算頁 #results（不是遊戲裡的 QP 結算畫面）：
+//   標題 FINAL ALTITUDE＋mod 圖示；OVERVIEW／FULL 照官方 zenith 欄位順序；REPLAY ID、下載、REPLAY；HANDLING；底列「QUICK PLAY played by 名字 on 時間」；沒有 AGAIN／PERSONAL RANK
+const ZEN_FLOOR_NAMES = ['', 'hall of beginnings', 'the hotel', 'the casino', 'the arena', 'the museum', 'abandoned offices', 'the laboratory', 'the core', 'corruption', 'platform of the gods'];
+function qpRecPage(R, back, rec){
+  const F = R.frames, L = (F[F.length - 1] || {}).st || {}, z = R.zs || {}, r = rec || {};
+  const secs = Math.max(.001, z.secs ?? (L.elapsed || 0) / 1000), alt = z.alt ?? L.alt ?? r.v ?? 0, pieces = z.pieces ?? L.pieces ?? r.pieces ?? 0, inputs = z.inputs ?? L.inputs ?? r.inputs ?? 0;
+  const sent = z.sent ?? L.sent ?? 0, cleared = z.cleared ?? L.garbCleared ?? 0, lines = z.lines ?? L.lines ?? 0, mods = z.mods || (R.opts && R.opts.rpMods) || (r.mods ? r.mods.split(',').filter(Boolean) : []);
+  const ex = mods.includes('expert') || !!z.expert, fl = z.floor || floorOf(alt).n, pp = z.peakPos || (r.pos ? null : null), fp = z.finalPos || (r.pos ? [r.pos, r.cnt] : null);
+  const z2 = v => String(v).padStart(2, '0'), T = { m: Math.floor(secs / 60), s: z2(Math.floor(secs) % 60), ms: String(Math.floor(secs * 1000 % 1000)).padStart(3, '0') }, n = z.n || [0, 0, 0, 0, 0], num = v => (+v || 0).toLocaleString('en-US'), na = v => v == null ? '—' : v;
+  const apm = z.apm ?? sent / secs * 60, pps = z.pps ?? pieces / secs, vs = z.vs ?? (sent + cleared) / Math.max(1, pieces) * pps * 100;
+  const ov = [['TIME', `${T.m}:${T.s}.${T.ms}`], ['FLOOR', `${fl}: ${ZEN_FLOOR_NAMES[fl] || ''}`], ["KO's", num(z.kos ?? r.kos ?? 0)]];
+  if (pp) ov.push(['PEAK POSITION', `<span>${num(pp[0])}</span> / ${num(pp[1])}`]);
+  if (fp) ov.push(['FINAL POSITION', `<span>${num(fp[0])}</span> / ${num(fp[1])}`]);
+  ov.push(['average CLIMB SPEED', (+(z.avgCsp ?? r.avgCsp ?? 0)).toFixed(2)], ['peak CLIMB SPEED', num(Math.floor(z.peakCsp ?? r.peakCsp ?? 1))], ['ALTITUDE per SECOND', (alt / secs).toFixed(2)],
+    ['ATTACK per MINUTE', apm.toFixed(2)], ['PIECES per SECOND', pps.toFixed(2)], ['VERSUS SCORE', vs.toFixed(2)], ['maximum COMBO', Math.max(0, z.mc || 0)], ['maximum back-to-back chain', Math.max(0, z.mb || 0)]);
+  const fu = [['LINES SENT', num(sent)], ['LINES RECEIVED', num(z.recv ?? L.recv ?? 0)], ['PIECES PLACED', num(pieces)], ['KEYS PRESSED', inputs], ['KEYS per PIECE', (inputs / Math.max(1, pieces)).toFixed(3)],
+    ['KEYS per SECOND', (inputs / secs).toFixed(3)], ['HOLDS', num(z.holds ?? 0)], ['LINES', num(lines)], ['LINES per MINUTE', (lines / (secs / 60)).toFixed(2)],
+    ['SINGLES', num(n[1])], ['DOUBLES', num(n[2])], ['TRIPLES', num(n[3])], ['QUADS', num(n[4])], ['T-spins', na(z.tspins ?? z.spins)]];
+  if (z.tc) fu.push(['T-spin ZEROES', num(z.tc.realtspins)], ['T-spin MINIS', num(z.tc.minitspins)], ['T-spin MINI SINGLES', num(z.tc.minitspinsingles)], ['T-spin SINGLES', num(z.tc.tspinsingles)],
+    ['T-spin MINI DOUBLES', num(z.tc.minitspindoubles)], ['T-spin DOUBLES', num(z.tc.tspindoubles)], ['T-spin MINI TRIPLES', num(z.tc.minitspintriples)], ['T-spin TRIPLES', num(z.tc.tspintriples)],
+    ['T-spin MINI QUADS', num(z.tc.minitspinquads)], ['T-spin QUADS', num(z.tc.tspinquads)]);
+  fu.push(['ALL CLEARS', num(z.pc || 0)]);
+  if (z.fin) fu.push(['finesse %', `${(z.fin.perfect / Math.max(1, pieces) * 100).toFixed(2)}%`], ['finesse faults', num(z.fin.faults)]);
+  const kp = rows => rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  const hd = z.hd || { arr: '—', das: '—', sdf: '—' }, who = String(z.who || R.who || 'ANON'), rid = R.tioId ? 'R:' + R.tioId : (R.id ? 'R:' + String(R.id).replace(/^r/, '') : '—');
+  const big = `${Math.floor(alt).toLocaleString('en-US')}<span class="ms">.${Math.floor(alt % 1 * 10)}</span><span class="unit">M</span>${mods.length ? `<span class="mods">${modFlatHTML(mods)}</span>` : ''}`;
+  const el = $('soloRes'), keep = document.createDocumentFragment(); while (el.firstChild) keep.appendChild(el.firstChild);
+  RV = { el, keep, cls: el.className, id: 'soloRes', qpres: document.body.classList.contains('qpres') };
+  document.body.classList.add('rvmode');
+  el.className = 'on tzenith isreplay'; el.dataset.t = 'zenith'; el.scrollTop = 0;
+  el.innerHTML = `<div class="sr-hd">RESULTS</div><div class="sr-body"><div class="homebar"><button class="tback" id="srBack">BACK</button></div><div class="oscr">
+    <div class="oblk"><h1>FINAL ALTITUDE</h1><p class="obig">${big}</p></div>
+    <div class="oblk rinfo"><div class="orid"><small>REPLAY ID</small>${tlEsc(rid)}</div><button class="owr" id="srDl" title="Download this replay as a file">${hunIcons() ? 'Ǿ' : '⭳'}</button><button class="owr" id="srRep">REPLAY</button></div>
+    <div class="oblk"><h1>STATS</h1><div class="ogrp"><button class="obtn on" data-tab="ov">OVERVIEW</button><button class="obtn" data-tab="fu">FULL</button></div>
+      <table class="okp" data-tab="ov">${kp(ov)}</table><table class="okp" data-tab="fu" hidden>${kp(fu)}</table></div>
+    <div class="oblk"><h1>HANDLING</h1><div class="ofr">
+      <div class="ohi" title="Automatic Repeat Rate: the speed at which tetrominoes move when holding down movement keys, measured in frames per movement."><p>ARR</p><h1>${hd.arr}</h1></div>
+      <div class="ohi" title="Delayed Auto Shift: the time between the initial keypress and the start of its automatic repeat movement, measured in frames."><p>DAS</p><h1>${hd.das}</h1></div>
+      <div class="ohi" title="Soft Drop Factor: the factor with which soft drops change the gravity speed."><p>SDF</p><h1>${hd.sdf}</h1></div></div></div>
+  </div></div><div class="sr-ft"><span>${ex ? 'EXPERT QUICK PLAY' : 'QUICK PLAY'} played by <b>${tlEsc(who.toUpperCase())}</b> on ${new Date(R.at || Date.now()).toLocaleString()}</span></div>`;
+  const bye = () => { rvClose(); if (back) setScreen(back); };
+  $('srBack').onclick = bye;
+  $('srRep').onclick = () => { rvClose(); rpOpen(R, () => qpRecPage(R, back, rec)); };
+  $('srDl').onclick = () => rpExport(R);
+  el.querySelectorAll('.ogrp .obtn').forEach(b => b.onclick = () => { el.querySelectorAll('.ogrp .obtn').forEach(x => x.classList.toggle('on', x === b)); el.querySelectorAll('table.okp').forEach(tb => tb.hidden = tb.dataset.tab !== b.dataset.tab); });
+}
+function rvOpen(R, back, rec){
+  if (R && R.kind === 'qp'){ rvClose(); if (climb) $('climbStop').onclick(); qpRecPage(R, back, rec); return; }
   rvClose();
   const S = R.res, el = S && $(S.id); if (!S || !el){ rpOpen(R, back ? () => setScreen(back) : null); return; }
   if (climb) $('climbStop').onclick();
