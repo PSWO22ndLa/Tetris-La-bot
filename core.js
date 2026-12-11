@@ -36,8 +36,13 @@ function lbSpinB(bb, type, rot, x, y, kick){                        // 最後一
   }
   return imm ? 1 : 0;
 }
+const LB_KC = {};                                                    // 踢牆表快取（每種方塊 16 格）：原本每次都組字串查表，佔搜尋時間 ~19%
 function lbKicks(type, from, to){
+  const kc = LB_KC[type]; if (kc){ const v = kc[from * 4 + to]; if (v) return v; }
   if (!'IJLOSTZ'.includes(type) || type.length > 1) return lbAscK((to - from) & 3);
+  return (LB_KC[type] || (LB_KC[type] = new Array(16)))[from * 4 + to] = lbKicks0(type, from, to);
+}
+function lbKicks0(type, from, to){
   if (((to - from + 4) & 3) === 2) return KICK_180[`${from}${to}`] || [[0, 0]];
   return (type === 'I' ? KICK_I_PLUS : KICK_JLSTZ)[`${from}${to}`] || [[0, 0]];
 }
@@ -50,7 +55,9 @@ function lbMovesB(bb, type){
   const G20 = !!LB_R.g20, fl = (P, x, y) => { while (lbFitsB(bb, P, x, y + 1)) y++; return y; };
   // 狀態打包：((y+4)*32 + (x+4))*8 + rot*2 + 最後是否旋轉；佇列再 *8 + (kick+1)
   const push = (x, y, r, l, k) => { const s = (((y + 4) << 5) + x + 4) * 8 + r * 2 + l; if (LB_SEEN[s] === g) return; LB_SEEN[s] = g; LB_Q[qt++] = s * 8 + k + 1; };
-  push(sx, G20 ? fl(T[0], sx, 0) : 0, 0, 0, -1);
+  // 盤面最上面那塊空的區域不用一格一格走：直接從「堆疊頂端上面 4 行」開始（那裡每個位置、每個方向都到得了），搜尋的狀態數少一半以上
+  let y0 = 0; if (!G20){ let top = 0; while (top < BOT_H && !bb[top]) top++; y0 = Math.max(0, top - 4); }
+  push(sx, G20 ? fl(T[0], sx, 0) : y0, 0, 0, -1);
   while (qh < qt){
     const v = LB_Q[qh++], k = (v & 7) - 1, s = v >> 3, l = s & 1, r = (s >> 1) & 3, xy = s >> 3, x = (xy & 31) - 4, y = (xy >> 5) - 4, P = T[r];
     if (lbFitsB(bb, P, x - 1, y)) push(x - 1, G20 ? fl(P, x - 1, y) : y, r, 0, -1);
@@ -58,9 +65,10 @@ function lbMovesB(bb, type){
     if (!G20 && lbFitsB(bb, P, x, y + 1)) push(x, y + 1, r, 0, -1);
     else {
       const spin = l ? lbSpinB(bb, type, r, x, y, k) : 0;
-      const c = P.cells.map(([cx, cy]) => (y + cy) * W + x + cx).sort((a, b) => a - b);
-      const ck = c.length === 4 ? ((c[0] * 512 + c[1]) * 512 + c[2]) * 512 + c[3] : c.join(','), prev = out.get(ck);
-      if (!prev || spin > prev.spin) out.set(ck, { type, rot: r, x, y, spin, cells: c });
+      const O = P.ord || (P.ord = P.cells.map(([cx, cy]) => cy * W + cx).sort((a, b) => a - b)), base = y * W + x;   // 格子順序只跟形狀有關 → 排一次就好
+      if (O.length === 4){ const ck = (((base + O[0]) * 512 + base + O[1]) * 512 + base + O[2]) * 512 + base + O[3], prev = out.get(ck);
+        if (!prev || spin > prev.spin) out.set(ck, { type, rot: r, x, y, spin, cells: [base + O[0], base + O[1], base + O[2], base + O[3]] }); }
+      else { const c = O.map(v => base + v), ck = c.join(','), prev = out.get(ck); if (!prev || spin > prev.spin) out.set(ck, { type, rot: r, x, y, spin, cells: c }); }
     }
     if (type === 'O'){ if (LB_OSPIN && !l) push(x, y, (r + 1) & 3, 1, -1); continue; }   // Bleeding Hearts：O 原地「轉」一下也算旋轉（O-Spin）
     for (const d of LB_DIRS){
@@ -124,23 +132,24 @@ function lbTsdB(b, h){
 function lbTstB(b){
   const full = (1 << W) - 1;
   // 快速排除（實測這個函式佔搜尋 ~27%）：TST 要三行連續都幾乎滿（每行最多缺 2 格），而且要有屋簷（被蓋住的空格）
-  let ok = false, seen = 0, cov = false;
+  let seen = 0, cov = false;
   for (let y = 0; y < BOT_H; y++){ if (seen & ~b[y] & full) cov = true; seen |= b[y]; }
   if (!cov) return 0;
-  for (let y = 0; y + 2 < BOT_H && !ok; y++) if (lbPop(b[y]) >= W - 2 && lbPop(b[y + 1]) >= W - 2 && lbPop(b[y + 2]) >= W - 2) ok = true;
-  if (!ok) return 0;
-  for (const rot of [1, 3]){
-    const P = LBT.T[rot];
-    for (let x = -1; x < W - 1; x++){
-      let y = -2; while (y < BOT_H && lbFitsB(b, P, x, y + 1)) y++;   // 直接掉下去會停的位置以下才可能是洞
-      for (let yy = y + 1; yy < BOT_H - 2; yy++){
+  // 直的 T 塞進去要一次消三行 → 那三行原本一定是缺 1、缺 2、缺 1 格：只檢查這種位置（原本每一欄每一列都試，佔搜尋 ~35%）
+  for (let yy = 0; yy < BOT_H - 2; yy++){
+    if (lbPop(b[yy]) !== W - 1 || lbPop(b[yy + 1]) !== W - 2 || lbPop(b[yy + 2]) !== W - 1) continue;
+    for (const rot of [1, 3]){
+      const P = LBT.T[rot];
+      for (let x = -1; x < W - 1; x++){
         if (!lbFitsB(b, P, x, yy) || lbFitsB(b, P, x, yy + 1)) continue;
         if (lbOccB(b, x, yy) + lbOccB(b, x + 2, yy) + lbOccB(b, x, yy + 2) + lbOccB(b, x + 2, yy + 2) < 3) continue;
         let n = 0;
         for (const [dy, mk] of P.rows){ const r = b[yy + dy] | (x >= 0 ? mk << x : mk >> -x); if (r === full) n++; }
         if (n !== 3) continue;
-        // 形狀對了才真的跑一次 T 的落點搜尋，確認走得進去而且是正式 T-Spin。實測這裡佔了搜尋時間的 1/4（TST 洞會一路留在後代盤面上）→ 用盤面當 key 快取
-        let key = rot + ':' + x + ':' + yy; for (let r = 0; r < BOT_H; r++) key += ',' + b[r];   // 整個盤面（上面的屋簷也會擋路）
+        let y = -2; while (y < BOT_H && lbFitsB(b, P, x, y + 1)) y++;   // 直接掉下去會停的位置以下才算洞
+        if (yy <= y) continue;
+        // 形狀對了才真的跑一次 T 的落點搜尋，確認走得進去而且是正式 T-Spin（用盤面當 key 快取）
+        let key = rot + ':' + x + ':' + yy; for (let r = 0; r < BOT_H; r++) key += ',' + b[r];
         let hit = LB_TSTC.get(key);
         if (hit === undefined){ hit = 0; for (const m of lbMovesB(b, 'T').values()) if (m.rot === rot && m.x === x && m.y === yy && m.spin === 2){ hit = 1; break; } if (LB_TSTC.size > 20000) LB_TSTC.clear(); LB_TSTC.set(key, hit); }
         if (hit) return 1;
