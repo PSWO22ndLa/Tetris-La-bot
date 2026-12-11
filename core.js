@@ -194,7 +194,7 @@ function lbEvalB(b){
   let wx = 0; for (let x = 0; x < W; x++) if (h[x] < h[wx]) wx = x;
   const l = wx ? h[wx - 1] : 99, r = wx < W - 1 ? h[wx + 1] : 99, well = Math.min(4, Math.min(l, r) - h[wx]);
   bump -= Math.min(l === 99 ? r : l, r === 99 ? l : r) - h[wx];      // 井本身不算凹凸
-  const danger = Math.max(0, maxH + (LB_R.hpad || 0) + (LB_R.pend || 0) - 10), w = LBW;   // pend：排隊中的垃圾，進場就會把盤面推高
+  const danger = Math.max(0, maxH + (LB_R.hpad || 0) + (LB_R.pend || 0) - (LBW.dz || 10)), w = LBW;   // pend：排隊中的垃圾，進場就會把盤面推高
   // 井在倒數第二欄、最外側那欄卻比井高（一根柱子）：之後消行會把柱子切成一段一段的懸空格，只能單消慢慢挖、必斷 B2B（使用者截圖）
   const px = wx === 1 ? 0 : wx === W - 2 ? W - 1 : -1, pillar = px >= 0 ? Math.max(0, Math.min(6, h[px] - h[wx])) : 0;
   // 第二口（以上）深井：主井以外的欄若比兩側都低 ≥3 格，只能靠 I 填、常常兩條溝一起長高把自己疊死（使用者回報）→ 依深度平方扣分；權重 8 是所有項目裡最重的（使用者：最不該疊出這種東西）
