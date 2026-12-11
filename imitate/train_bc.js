@@ -19,7 +19,11 @@ const S = [];                                                              // { 
 let miss = 0, tot = 0;
 for (const f of files){
   const D = JSON.parse(fs.readFileSync(f, 'utf8'));
-  for (const s of D.samples){
+  // --mirror 1：每一手再左右翻一次當新資料（L↔J、S↔Z 互換），資料量翻倍；翻過的只拿來訓練，不算進驗證
+  const MS = { L: 'J', J: 'L', S: 'Z', Z: 'S' }, mt = t => t ? (MS[t] || t) : t;
+  const mir = s => ({ ...s, mir: true, b: s.b.map(r => { let o = 0; for (let x = 0; x < W; x++) if (r >> x & 1) o |= 1 << (W - 1 - x); return o; }),
+    t: mt(s.t), alt: mt(s.alt), hold: mt(s.hold), q: s.q.map(mt), cells: s.cells.map(k => ((k / W) | 0) * W + (W - 1 - k % W)) });
+  for (const s of opt.mirror === '1' ? [...D.samples, ...D.samples.map(mir)] : D.samples){
     tot++;
     const bd = new Uint8Array(W * BH); for (let y = 0; y < BH; y++) for (let x = 0; x < W; x++) if (s.b[y] >> x & 1) bd[y * W + x] = 8;
     const q = [s.t, ...(s.hold ? s.q : [s.alt, ...s.q.slice(1)])].filter(Boolean);
@@ -45,7 +49,7 @@ for (const f of files){
       const a = []; for (let yy = 0; yy < 24 && yy < BH; yy++){ let rr = c.bd[yy]; while (rr){ const bit = rr & -rr, xx = 31 - Math.clz32(bit); if (xx < 10) a.push(DN + yy * 10 + xx); rr ^= bit; } }
       den.push(d); act.push(Int16Array.from(a));
     }
-    S.push({ s0, den, act, y, game: f + ':' + s.g });
+    S.push({ s0, den, act, y, game: f + ':' + s.g + (s.mir ? ':m' : ''), mir: !!s.mir });
   }
 }
 console.log(`資料：${S.length} 手可用（${tot} 手裡 ${miss} 手對不上 La bot 的選項）`);
@@ -56,7 +60,7 @@ if (PURE) for (const s of S){ s.rule = s.s0; s.s0 = new Float32Array(s.s0.length
 
 // ── 2. 驗證集：每一局的最後 15% ──
 const byGame = new Map(); S.forEach((s, i) => { if (!byGame.has(s.game)) byGame.set(s.game, []); byGame.get(s.game).push(i); });
-const tr = [], va = []; for (const L of byGame.values()){ const cut = Math.floor(L.length * (1 - +opt.val)); L.forEach((i, j) => (j < cut ? tr : va).push(i)); }
+const tr = [], va = []; for (const L of byGame.values()){ const cut = Math.floor(L.length * (1 - +opt.val)); L.forEach((i, j) => { if (j < cut) tr.push(i); else if (!S[i].mir) va.push(i); }); }
 
 // ── 3. 溫度：規則版分數的尺度跟「機率」對不上 → 先找一個 τ 讓 r＝0 時的似然最大 ──
 const nll = (set, tau, rv) => { let e = 0, top = 0; for (const i of set){ const s = S[i], z = s.s0.map((v, k) => (v + (rv ? K * rv[i][k] : 0)) / tau), m = Math.max(...z); let sum = 0; for (const v of z) sum += Math.exp(v - m); e -= z[s.y] - m - Math.log(sum); if (z.indexOf(Math.max(...z)) === s.y) top++; } return { nll: e / set.length, top1: top / set.length }; };
