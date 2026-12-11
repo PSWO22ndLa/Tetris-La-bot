@@ -7891,7 +7891,7 @@ const lbStyleFor = mode => { const k = mode.slice(6), on = typeof climb !== 'und
   return k; };
 function labotBrainApply(){
   let mode = 'classic', net = null;
-  try { mode = localStorage.getItem('bp:labotMode') || 'style:pro'; const t = localStorage.getItem('bp:labotNN'); net = t ? JSON.parse(t) : null; } catch(e){}
+  try { mode = localStorage.getItem('bp:labotMode') || 'neural'; const t = localStorage.getItem('bp:labotNN'); net = t ? JSON.parse(t) : null; } catch(e){}
   if (mode === 'classic') LB_NN = null;
   else if (/^style:/.test(mode) && LB_STYLE_NETS[mode.slice(6)]){ const N = LB_STYLE_NETS[lbStyleFor(mode)]; LB_NN = { layers: N.layers, ym: 0, ys: 1, v: 2, pure: false, mix: 1, dist: true, clip: N.clip, k: N.k, style: true, allspinOK: N === LB_STYLE_NETS.allspin }; net = null; }
   else { const N = net || LB_NN_STARTER; LB_NN = { layers: N.layers, ym: N.ym, ys: N.ys, v: N.v || (N.layers[0].n === 277 ? 2 : 1), pure: !N.dist && mode === 'neural', mix: 1, dist: !!N.dist, clip: N.clip, rerank: N.rerank, k: N.k }; }   // v3 蒸餾網路（dist）：搜尋用規則版、最後一層前 N 名用網路修正
@@ -7930,6 +7930,7 @@ function lbPolicy(o){
   if (1 / sum < P.gate) return null;                                  // 沒把握
   const c = kids[bi]; let top = 0; while (top < BOT_H && !c.bd[top]) top++;
   if (BOT_H - top > 15) return null;                                  // 會疊太高：保命交給搜尋
+  if ((o.b2b ?? -1) >= 1 && c.st && (c.st.b2b ?? -1) < 0) return null;   // 會斷 B2B：本人幾乎不斷（icly 最長 B2B 46–134），網路看一手判斷不準 → 交給搜尋
   if (P.allspin && c.st && c.st.la && c.st.la === R.la){             // All-Spin：這手有消行、又跟上一手同一種 → 會長 Wound，交給搜尋
     let n0 = 0, n1 = 0; for (let k = 0; k < o.bd.length; k++) if (o.bd[k]) n0++; for (let y = 0; y < BOT_H; y++) n1 += lbPop(c.bd[y]);
     if (n1 < n0 + 4) return null; }
@@ -22070,7 +22071,7 @@ renderKeys();
 // La bot 大腦設定（設定頁 CUSTOMIZATION）
 { const M = $('labotMode'), F = $('labotNNFile'), note = () => { const r = labotBrainApply(), N = $('labotNNNote');
     if (N) N.textContent = /^style:/.test(r.mode) && LB_STYLE_NETS[r.mode.slice(6)] ? `Imitates ${LB_STYLE_NAME[r.mode.slice(6)]}'s piece placement, learned from their official replays (picks the same spot as them ${LB_STYLE_NETS[r.mode.slice(6)].top1}% of the time on unseen moves). Copies their choices, not their speed or skill.` : r.mode === 'classic' ? 'Hand-tuned rules (default). The network URL still updates in the background.' : `${r.mode === 'neural' ? 'Network only' : 'Rules + network correction'} · weights: ${r.custom ? 'your network' : 'starter (round 1)'}${r.samples ? ` · trained on ${r.samples.toLocaleString('en-US')} positions` : ''}.`; };
-  try { M.value = localStorage.getItem('bp:labotMode') || 'style:pro'; } catch(e){}
+  try { M.value = localStorage.getItem('bp:labotMode') || 'neural'; } catch(e){}
   M.onchange = () => { try { localStorage.setItem('bp:labotMode', M.value); } catch(e){} note(); };
   $('labotNNPick').onclick = () => F.click();
   F.onchange = async () => { const f = F.files[0]; F.value = ''; if (!f) return;
