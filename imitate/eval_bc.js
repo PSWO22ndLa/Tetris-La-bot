@@ -62,3 +62,8 @@ const fwd = (d, a) => { const L0 = L[0], h = new Float32Array(L0.m);
   return x[0] * (NET.ys || 1) + (NET.ym || 0); };
 let top = 0; for (const i of va){ const s = S[i]; let bi = 0, bv = -Infinity; s.den.forEach((d, k) => { const v = s.s0[k] + KK * Math.max(-CL, Math.min(CL, fwd(d, s.act[k]))); if (v > bv){ bv = v; bi = k; } }); if (bi === s.y) top++; }
 console.log(`${files.join(' ')}：原本 ${(base.top1 * 100).toFixed(1)}% → ${opt.net} ${(top / va.length * 100).toFixed(1)}%（${va.length} 手）`);
+// ── 補充：前 3／前 5 名有沒有本人的選擇、訓練集上的準確度（看有沒有背答案）、平均每手幾個選項 ──
+const rank = i => { const s = S[i], sc = s.den.map((d, k) => s.s0[k] + KK * Math.max(-CL, Math.min(CL, fwd(d, s.act[k])))), me = sc[s.y]; return sc.filter(v => v > me).length; };
+const rk = va.map(rank), pct = n => (rk.filter(r => r < n).length / va.length * 100).toFixed(1);
+const trTop = tr.filter(i => rank(i) === 0).length / tr.length * 100;
+console.log(`驗證集：前 1 名 ${pct(1)}%、前 3 名 ${pct(3)}%、前 5 名 ${pct(5)}%；訓練集前 1 名 ${trTop.toFixed(1)}%；平均每手 ${(va.reduce((a, i) => a + S[i].s0.length, 0) / va.length).toFixed(0)} 個選項`);
