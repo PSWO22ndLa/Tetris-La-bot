@@ -46,14 +46,16 @@ function lbMovesB(bb, type){
   if (!lbFitsB(bb, T[0], sx, 0)) return out;
   if (++LB_GEN >= 0xFFFFFFF0){ LB_SEEN.fill(0); LB_GEN = 1; }
   const g = LB_GEN; let qh = 0, qt = 0;
+  // 20G（FREEFALL、重力 ≥1G）：方塊一直貼在底上 → 每一步之後都掉到底；旋轉後被掉下去就不算 spin（跟網站同一套）
+  const G20 = !!LB_R.g20, fl = (P, x, y) => { while (lbFitsB(bb, P, x, y + 1)) y++; return y; };
   // 狀態打包：((y+4)*32 + (x+4))*8 + rot*2 + 最後是否旋轉；佇列再 *8 + (kick+1)
   const push = (x, y, r, l, k) => { const s = (((y + 4) << 5) + x + 4) * 8 + r * 2 + l; if (LB_SEEN[s] === g) return; LB_SEEN[s] = g; LB_Q[qt++] = s * 8 + k + 1; };
-  push(sx, 0, 0, 0, -1);
+  push(sx, G20 ? fl(T[0], sx, 0) : 0, 0, 0, -1);
   while (qh < qt){
     const v = LB_Q[qh++], k = (v & 7) - 1, s = v >> 3, l = s & 1, r = (s >> 1) & 3, xy = s >> 3, x = (xy & 31) - 4, y = (xy >> 5) - 4, P = T[r];
-    if (lbFitsB(bb, P, x - 1, y)) push(x - 1, y, r, 0, -1);
-    if (lbFitsB(bb, P, x + 1, y)) push(x + 1, y, r, 0, -1);
-    if (lbFitsB(bb, P, x, y + 1)) push(x, y + 1, r, 0, -1);
+    if (lbFitsB(bb, P, x - 1, y)) push(x - 1, G20 ? fl(P, x - 1, y) : y, r, 0, -1);
+    if (lbFitsB(bb, P, x + 1, y)) push(x + 1, G20 ? fl(P, x + 1, y) : y, r, 0, -1);
+    if (!G20 && lbFitsB(bb, P, x, y + 1)) push(x, y + 1, r, 0, -1);
     else {
       const spin = l ? lbSpinB(bb, type, r, x, y, k) : 0;
       const c = P.cells.map(([cx, cy]) => (y + cy) * W + x + cx).sort((a, b) => a - b);
@@ -63,7 +65,7 @@ function lbMovesB(bb, type){
     if (type === 'O'){ if (LB_OSPIN && !l) push(x, y, (r + 1) & 3, 1, -1); continue; }   // Bleeding Hearts：O 原地「轉」一下也算旋轉（O-Spin）
     for (const d of LB_DIRS){
       const nr = (r + d) & 3, ks = lbKicks(type, r, nr), NP = T[nr];
-      for (let i = 0; i < ks.length; i++){ const dx = ks[i][0], dy = ks[i][1]; if (lbFitsB(bb, NP, x + dx, y + dy)){ push(x + dx, y + dy, nr, 1, d === 2 ? -1 : i); break; } }
+      for (let i = 0; i < ks.length; i++){ const dx = ks[i][0], dy = ks[i][1]; if (lbFitsB(bb, NP, x + dx, y + dy)){ const fy = G20 ? fl(NP, x + dx, y + dy) : y + dy; push(x + dx, fy, nr, fy === y + dy ? 1 : 0, d === 2 ? -1 : i); break; } }
     }
   }
   return out;
@@ -683,9 +685,9 @@ function lbDecide(o){
   botFill(o);
   if (!LB_BOOK && typeof lbBuildBook === 'function') lbBuildBook();
   lbTables();
-  const odd = LB_R.poly || LB_R.hpad || W !== 10;                     // 五連塊／矮盤面／寬度不是 10：開局庫、PC 找法都不適用
+  const odd = LB_R.poly || LB_R.hpad || W !== 10 || LB_R.g20;                     // 五連塊／矮盤面／寬度不是 10：開局庫、PC 找法都不適用
   if (o.goal && o.goal.id === 'h_ospin2x2' && o.ospin){ const hv = lbOHover(o); if (hv) return hv; }
-  const pc = odd || LB_R.noHold ? null : o.goal ? (o.goal.id === 'a_color' ? lbPcMove(o, true) : null) : lbPcMove(o); if (pc) return pc;
+  const pc = o.rootList || odd || LB_R.noHold ? null : o.goal ? (o.goal.id === 'a_color' ? lbPcMove(o, true) : null) : lbPcMove(o); if (pc) return pc;
   const bk = o.noBook || o.goal || odd || LB_R.noHold ? null : lbBookMove(o); if (bk) return bk;
   if (o.midBook && !o.goal && !odd && !LB_R.noHold && (o.pend || 0) <= 2 && rootTop0(o.bd) >= 9){ if (!LB_MIDBOOK && typeof lbBuildMidBook === 'function') lbBuildMidBook(); const mb = lbMidBookMove(o); if (mb) return mb; }
   if (o.setups && !o.goal && !odd && (o.pend || 0) <= 3){ if (!LB_SETUPS && typeof lbBuildSetups === 'function') lbBuildSetups(); const sp = lbSetupPlan(o); if (sp) return sp; }
@@ -773,6 +775,7 @@ function lbDecide(o){
         }
       }
     }
+    if (o.rootList && depth === 0) return next;                       // 模仿學習（imitate/）：要第一層全部的選項和分數
     if (!next.length) break;
     next.sort((a, b) => b.score - a.score);
     if (G && LB_GPOT[G.id]){                                         // 前面幾名再算「任務潛力」重新排
