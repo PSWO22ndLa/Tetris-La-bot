@@ -2638,6 +2638,10 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
     --btn:rgb(41,34,61); --btnb:rgb(75,63,110) rgb(33,30,45) rgb(31,27,40) rgb(56,45,75); --btnc:rgb(197,179,244); --big:rgb(197,179,244); --bigs:rgb(160,144,195); --rk:rgb(42,34,59); --kp:rgb(122,98,167); --kp2:rgb(197,179,244); --lab:rgb(147,127,223); --mus:rgb(194,179,244); }
   #soloRes.tcustom .sr-hd{ background:linear-gradient(rgb(36,34,58),rgb(22,21,35)); border-bottom:2px solid rgb(51,47,92); color:rgb(140,136,192); }
   #soloRes.tcustom .sr-ft{ background:linear-gradient(rgb(22,21,35),rgb(36,34,58)); border-top:2px solid rgb(38,35,54); color:rgb(140,136,192); }
+  #soloRes.ttetra .sr-hd{ background:linear-gradient(rgb(40,49,69),rgb(24,28,39)); border-bottom:2px solid rgb(40,49,69); color:rgb(122,145,200); }
+  #soloRes.ttetra .sr-ft{ background:linear-gradient(rgb(24,28,39),rgb(40,49,69)); border-top:2px solid rgb(35,41,54); color:rgb(122,145,200); }
+  #soloRes.rvrec .orid{ white-space:normal; word-break:break-all; font-size:1.6em; } @media (max-width:640px){ #soloRes.rvrec .orid{ font-size:1.15em; } }   /* 官方 ID 24 字元：手機上整段看得到，不要切成 … */
+  body.rvmode #foot{ visibility:hidden; }   /* 底下的提示列（TRACK YOUR PROGRESS…）會疊在結算頁底列上 */
   #soloRes .sr-ft b{ font-weight:400; color:#fff; }
   #soloRes .sr-ft span{ font-size:.75em; line-height:1.2; }
   /* 官方結算是選單頁：盤面已收掉，後面直接看到背景圖 */
@@ -11775,7 +11779,19 @@ function rpTick(dt){
       else if (!P.ended){ P.ended = true; P.playing = false; setTimeout(() => { if (climb && climb.rp === P && P.ended) rpExit(); }, 1500); } } }
   if (F[P.i].t > P.t) P.i = 0;                                              // 往回拖
   while (P.i + 1 < F.length && F[P.i + 1].t <= P.t) P.i++;
-  rpApply(F[P.i]); rpBarSync();
+  rpApply(F[P.i]); rpBarSync(); if (P.R.kind === 'qp') rpFloorFx(P);
+}
+// 回放裡換樓層：跟實際打的時候一樣換音樂、跳樓層字、放升樓音（往前正常播放才跳字和放音；拖進度條只換音樂）
+function rpFloorFx(P){
+  const n = floorOf(climb.alt || 0).n;
+  if (P.fl == null){ P.fl = n; climb.maxF = n; if (!climb.hyper) zmFloor(n); return; }
+  if (n === P.fl) { P.seeked = false; return; }
+  const up = n > P.fl, live = P.playing && !P.seeked;
+  P.fl = n; P.seeked = false;
+  if (!climb.hyper) zmFloor(n);
+  if (live){ const f = FLOORS[n - 1]; climb.floorToast = { n, name: f.name, t: performance.now() };
+    if (up){ if (n > 1) opBoardFxC('spike_flair'); sfxEv('floor', 'zenith_levelup_' + ([...climb.mods].some(id => MODS.find(m => m.id === id)?.rev) && n === 7 ? 'g' : ZENITH_NOTES[Math.max(0, zFl(n) - 2)]), 'levelup'); }
+    else sfxEv('warn', 'warning'); }
 }
 function rpOpen(R0, back){
   const R = R0 || RP_LAST; if (!R){ say('NO REPLAY YET — FINISH A GAME FIRST'); return false; }
@@ -11800,7 +11816,7 @@ const ycTxt = t => hunIcons() ? [...String(t)].map(c => { const i = YC_A.indexOf
 const RP_ICO = { 'Ǘ': '⏮', 'ǝ': '⏪', 'Ǟ': '⏴⏴', 'ǟ': '◀', 'Ǥ': '❚❚', 'ǣ': '▶', 'Ǡ': '▶', 'ǡ': '⏵⏵', 'Ǣ': '⏩', 'ǘ': '⏭', 'ǚ': '⏏', 'Ǜ': '■', 'ǜ': '↻', 'Ǚ': '⤼' };
 const rpIco = g => hunIcons() ? g : `<span style="font-family:sans-serif;font-size:.6em;vertical-align:.2em">${RP_ICO[g] || g}</span>`;
 const RP_SPEEDS = [['25x', .25, '0.25'], ['50x', .5, '0.5'], ['1x', 1, '1'], ['2x', 2, '2'], ['5x', 5, '5'], ['10x', 10, '10']];
-function rpSeek(P, t){ const t0 = P.R.frames[0].t; P.t = Math.max(t0, Math.min(P.dur, t)); P.ended = false; }
+function rpSeek(P, t){ const t0 = P.R.frames[0].t; P.t = Math.max(t0, Math.min(P.dur, t)); P.ended = false; P.seeked = true; }
 function rpStep(kind, dir){
   const P = climb && climb.rp; if (!P) return; const F = P.R.frames;
   if (kind === 'large') return rpSeek(P, P.t + dir * 5000);
@@ -11829,7 +11845,43 @@ function rpExit(){ const P = climb && climb.rp, back = P && P.back; rpBar(false)
 function rpPpsAt(R, t){ const F = R.frames, pc = f => (f.st || {}).pieces || 0; let a = 0, b = F.length - 1;
   const at = tt => { let lo = 0, hi = F.length - 1; while (lo < hi){ const m = (lo + hi + 1) >> 1; if (F[m].t <= tt) lo = m; else hi = m - 1; } return pc(F[lo]); };
   return Math.max(0, at(t + 1000) - at(t - 1000)) / 2; }
+// 官方 replaytools（tetrio.js Preprocess）：QP 的曲線是爬速（每 60 幀記一次 stats.zenith.rank），40L／CUSTOM 是最近 10 顆的 PPS，BLITZ 是最近 30 顆的每顆分數；
+//   曲線用 clip-path 把 #replaytools_graph 的底色剪成那個形狀（不是畫在 canvas 上），超過第 15（BLITZ 40）個點之後底色多一層橘色漸層；
+//   QP 另外有樓層標記（replaytools_marker_chapter）：第 1 層在 0%，之後每次換樓層一個，滑到附近 ±30 幀時提示框多一行 FLOOR n
+function rpSeries(R){
+  if (R._ser) return R._ser;
+  const F = R.frames, t0 = F[0].t, out = { pts: [], chap: [], kind: R.kind === 'qp' ? 'qp' : (R.opts && R.opts.sub === 'blitz') ? 'blitz' : 'pps' };
+  if (out.kind === 'qp'){
+    let nx = t0, fl = 0;
+    for (const f of F){ const st = f.st || {}, c = Math.max(1, st.csp || 1), rk = c + Math.max(0, Math.min(.999, (st.prog || 0) / (4 * c)));
+      if (f.t >= nx){ out.pts.push([f.t, rk]); nx += 1000; }
+      const n = floorOf(st.alt || 0).n; if (n !== fl){ out.chap.push([f.t, n]); fl = n; } }
+  } else {
+    const hist = []; let last = -1, sc0 = [];
+    for (const f of F){ const st = f.st || {}, pc = st.pieces || 0; if (pc === last) continue; last = pc; hist.push(f.t); sc0.push(st.score || 0); if (hist.length > 11){ hist.shift(); } if (sc0.length > 31) sc0.shift();
+      if (out.kind === 'blitz') out.pts.push([f.t, sc0.length > 1 ? (sc0[sc0.length - 1] - sc0[0]) / (sc0.length - 1) : 0]);
+      else out.pts.push([f.t, hist.length > 1 ? (hist.length - 1) / Math.max(1, (f.t - hist[0]) / 1000) : 0]); }
+  }
+  return (R._ser = out);
+}
 function rpGraph(){
+  const P = climb && climb.rp, g = $('replaytools_graph'), mk = $('replaytools_markers'); if (!P || !g) return;
+  if (P.R.kind === 'league') return rpGraphCanvas();
+  if (g.firstChild) g.innerHTML = '';
+  const S = rpSeries(P.R), o = S.pts, t0 = P.R.frames[0].t, span = Math.max(1, P.dur - t0), a = S.kind === 'blitz' ? 40 : 15, X = t => ((t - t0) / span * 100);
+  if (o.length && o.length <= 4096){ let e = 0, t = 999; o.forEach(n => { e = Math.max(e, n[1]); t = Math.min(t, n[1]); }); e = Math.max(e, 1e-6);
+    let n = 'clip-path: polygon(100% 100%, 0% 100%';
+    o.forEach(s => { n += t / e < .1 ? `, ${X(s[0])}% ${100 - s[1] / e * 100}%` : `, ${X(s[0])}% ${90 - (s[1] - t) / Math.max(1e-6, e - t) * 90}%`; });
+    n += '); '; if (o.length > a) n += `background: linear-gradient(to right, #FFF0 0%, #FF780022 ${X(o[a][0])}%, #FF780022 100%);`;
+    g.setAttribute('style', n); } else g.setAttribute('style', '');
+  if (mk) mk.innerHTML = S.chap.map(([t, n]) => `<div class="replaytools_marker_chapter" style="left: ${X(t)}%;">${n}</div>`).join('');
+}
+function rpTipStat(R, t){
+  const S = rpSeries(R); let v = null; for (let i = S.pts.length - 1; i >= 0; i--) if (S.pts[i][0] <= t){ v = S.pts[i][1]; break; }
+  const chap = S.chap.find(c => Math.abs(c[0] - t) <= 500);
+  return { stat: v == null ? '' : `<div class="seekbar_tip_stat"><span>${v.toFixed(2)}</span> ${S.kind === 'qp' ? 'CSP' : ycTxt('L') + (S.kind === 'blitz' ? 'SPP' : 'PPS')}</div>`, chap: chap ? `<div class="seekbar_tip_chapter">FLOOR ${chap[1]}</div>` : '' };
+}
+function rpGraphCanvas(){
   const P = climb && climb.rp, g = $('replaytools_graph'); if (!P || !g) return;
   let c = g.firstChild; if (!c){ c = document.createElement('canvas'); g.appendChild(c); }
   const r = g.getBoundingClientRect(), w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height)); c.width = w; c.height = h;
@@ -11883,8 +11935,10 @@ function rpBar(on){
   bar.onpointerdown = e => { try { bar.setPointerCapture(e.pointerId); } catch(err){} seek(e); bar._drag = true; };
   bar.onpointermove = e => { const P = P0(); if (!P) return; if (bar._drag) seek(e);
     const f = frac(e), t0 = P.R.frames[0].t, t = t0 + (P.dur - t0) * f, z = (n, w = 2) => String(n).padStart(w, '0'), tip = $('replaytools_seekbar_tip');
-    tip.style.left = (f * 100).toFixed(2) + '%'; tip.querySelector('.seekbar_tip_time').textContent = `${Math.floor(t / 60000)}:${z(Math.floor(t / 1000) % 60)}.${z(Math.floor(t % 1000), 3)}`;
-    tip.querySelector('.seekbar_tip_stat span').textContent = rpPpsAt(P.R, t).toFixed(2); };
+    tip.style.left = (f * 100).toFixed(2) + '%'; bar.setAttribute('data-border-snapped', f <= .1 ? 'left' : f >= .9 ? 'right' : 'none');
+    const ts = `${Math.floor(t / 60000)}:${z(Math.floor(t / 1000) % 60)}.${z(Math.floor(t % 1000), 3)}`;
+    if (P.R.kind === 'league'){ tip.querySelector('.seekbar_tip_time').textContent = ts; const sp = tip.querySelector('.seekbar_tip_stat span'); if (sp) sp.textContent = rpPpsAt(P.R, t).toFixed(2); }
+    else { const q = rpTipStat(P.R, t); tip.innerHTML = `${q.chap}<div class="seekbar_tip_time">${ts}</div>${q.stat}`; } };
   bar.onpointerup = bar.onpointercancel = () => { bar._drag = false; };
   window.addEventListener('keydown', rpKey, true);
   let idleT = 0; const wake = () => { document.body.classList.remove('idlemouse'); clearTimeout(idleT); idleT = setTimeout(() => { if (P0()) document.body.classList.add('idlemouse'); }, 3000); };
@@ -14369,6 +14423,7 @@ function rpZenStats(){
 }
 // 官方 Js.loadReplay（solo）：紀錄頁點一局 → 通用的結算頁 #results（不是遊戲裡的 QP 結算畫面）：
 //   標題 FINAL ALTITUDE＋mod 圖示；OVERVIEW／FULL 照官方 zenith 欄位順序；REPLAY ID、下載、REPLAY；HANDLING；底列「QUICK PLAY played by 名字 on 時間」；沒有 AGAIN／PERSONAL RANK
+const RP_DL_SVG = '<svg viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-.12em" fill="currentColor"><path d="M7 1h2v8l3-3 1.4 1.4L8 12.8 2.6 7.4 4 6l3 3z"/><path d="M2 14h12v2H2z"/></svg>';   // 下載圖示：HUN 字型的 Ǿ 在部分手機上是豆腐 → 用自己畫的
 const ZEN_FLOOR_NAMES = ['', 'hall of beginnings', 'the hotel', 'the casino', 'the arena', 'the museum', 'abandoned offices', 'the laboratory', 'the core', 'corruption', 'platform of the gods'];
 function qpRecPage(R, back, rec){
   const F = R.frames, L = (F[F.length - 1] || {}).st || {}, z = R.zs || {}, r = rec || {};
@@ -14391,15 +14446,15 @@ function qpRecPage(R, back, rec){
   fu.push(['ALL CLEARS', num(z.pc || 0)]);
   if (z.fin) fu.push(['finesse %', `${(z.fin.perfect / Math.max(1, pieces) * 100).toFixed(2)}%`], ['finesse faults', num(z.fin.faults)]);
   const kp = rows => rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
-  const hd = z.hd || { arr: '—', das: '—', sdf: '—' }, who = String(z.who || R.who || 'ANON'), rid = R.tioId ? 'R:' + R.tioId : (R.id ? 'R:' + String(R.id).replace(/^r/, '') : '—');
+  const hd = z.hd || { arr: '—', das: '—', sdf: '—' }, who = String(z.who || R.who || 'ANON'), rid = R.tioId ? 'R:' + R.tioId : (R.id ? 'R:' + (+String(R.id).replace(/^r/, '') || 0).toString(16) : '—');
   const big = `${Math.floor(alt).toLocaleString('en-US')}<span class="ms">.${Math.floor(alt % 1 * 10)}</span><span class="unit">M</span>${mods.length ? `<span class="mods">${modFlatHTML(mods)}</span>` : ''}`;
   const el = $('soloRes'), keep = document.createDocumentFragment(); while (el.firstChild) keep.appendChild(el.firstChild);
   RV = { el, keep, cls: el.className, id: 'soloRes', qpres: document.body.classList.contains('qpres') };
   document.body.classList.add('rvmode');
-  el.className = 'on tzenith isreplay'; el.dataset.t = 'zenith'; el.scrollTop = 0;
+  el.className = 'on ttetra isreplay rvrec'; el.dataset.t = 'tetra'; el.scrollTop = 0;
   el.innerHTML = `<div class="sr-hd">RESULTS</div><div class="sr-body"><div class="homebar"><button class="tback" id="srBack">BACK</button></div><div class="oscr">
     <div class="oblk"><h1>FINAL ALTITUDE</h1><p class="obig">${big}</p></div>
-    <div class="oblk rinfo"><div class="orid"><small>REPLAY ID</small>${tlEsc(rid)}</div><button class="owr" id="srDl" title="Download this replay as a file">${hunIcons() ? 'Ǿ' : '⭳'}</button><button class="owr" id="srRep">REPLAY</button></div>
+    <div class="oblk rinfo"><div class="orid"><small>REPLAY ID</small>${tlEsc(rid)}</div><button class="owr" id="srDl" title="Download this replay as a file">${RP_DL_SVG}</button><button class="owr" id="srRep">REPLAY</button></div>
     <div class="oblk"><h1>STATS</h1><div class="ogrp"><button class="obtn on" data-tab="ov">OVERVIEW</button><button class="obtn" data-tab="fu">FULL</button></div>
       <table class="okp" data-tab="ov">${kp(ov)}</table><table class="okp" data-tab="fu" hidden>${kp(fu)}</table></div>
     <div class="oblk"><h1>HANDLING</h1><div class="ofr">
