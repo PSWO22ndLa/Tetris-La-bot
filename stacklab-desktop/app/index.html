@@ -273,7 +273,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   .chscreen .scroller_block.nothing{ font-size:1em; }
   .chscreen .tetra_stream{ background:none !important; border:0 !important; padding:0 !important; }
   .chscreen .record_result .recmods{ font-style:normal; font-size:.7em; vertical-align:.1em; } .chscreen .record_result .recmods .mflat, .chscreen .record_result .recmods b{ width:1em; height:1em; }
-  @media (max-width:640px){ .chscreen .record_item > .record_extra{ font-size:.7em; } .chscreen .record_item > .record_owner, .chscreen .record_item > .record_result{ font-size:1.7em; top:.5em; } }
+  
   .resultslike.isreplay .starter, #soloRes.isreplay .starter, #qpResult.isreplay #qrAgain, #qpResult.isreplay #qrCopy, #qpResult.isreplay #qrX, #tlRes.isreplay .el-again, #tlRes.isreplay #trAgain{ display:none !important; }
   .watch_header{ position: fixed; left: 0px; right: 0px; top: 0px; height: 3em; background: rgba(0, 0, 0, 0.667); box-shadow: rgb(0, 0, 0) 0px 0px 8px; color: rgb(255, 255, 255); font-family: var(--hunf); z-index: 9999997; transition: top 0.3s ease-out, opacity 0.3s ease-out; }
   .watch_header.hidden{ opacity: 0; top: -4em; pointer-events: none; transition: top 0.3s ease-in, opacity 0.3s ease-in; }
@@ -376,6 +376,20 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   .chscreen .record_item > .record_result > .unit{ color: rgb(108, 144, 114); }
   .chscreen .record_item > .record_extra{ color: rgb(108, 144, 114); }
   .chscreen .record_item > .record_extra > span{ color: rgb(179, 244, 184); }
+  /* 照官方 TETRA CHANNEL › ME（手機截圖）：一列跟上面的面板一樣寬；上排＝模式名＋成績，下排＝時間（左）＋細項（右），都不換行、細項全大寫 */
+  .chscreen .record_item, .chscreen .scroller_block.nothing{ width:auto; max-width:none; }
+  .chscreen .record_item > .record_owner, .chscreen .record_item > .record_result, .chscreen .record_item > .record_ts, .chscreen .record_item > .record_extra{ white-space:nowrap; }
+  .chscreen .record_item > .record_extra{ text-transform:uppercase; max-width:72%; overflow:hidden; text-overflow:ellipsis; }
+  .chscreen .tetra_stream.noindex .record_item > .record_ts{ max-width:26%; overflow:hidden; }
+  @media (max-width:640px){
+    .chscreen .record_item{ height:2.2em; padding:.6em .7em; }
+    .chscreen .record_item > .record_owner, .chscreen .record_item > .record_result{ font-size:1.55em; top:.25em; }
+    .chscreen .tetra_stream.noindex .record_item > .record_owner{ left:.3em; }
+    .chscreen .record_item > .record_ts, .chscreen .record_item > .record_extra{ font-size:.55em; bottom:.45em; }
+    .chscreen .record_item > .record_extra{ right:.9em; }
+    .chscreen .tetra_stream.noname .record_item > .record_ts{ font-size:1.55em; top:.25em; bottom:auto; max-width:none; }
+    body .chscreen #meRecent{ width:auto; align-self:stretch; }
+  }
   #qpfx, #qpbg{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
   /* 塔背景：每層一張 <img>，捲動只改 transform（交給合成器），不再每格把整張背景重畫到 canvas */
   #qpbgS{ position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:0; background:#07080c; opacity:var(--bgvisq,1); }
@@ -14484,7 +14498,7 @@ function recFromApi(mode, r, i){
     ex = `LV<span>${st.level ?? '?'}</span> - <span>${st.piecesplaced ?? '?'}</span> pieces - <span>${(st.finesse && st.finesse.faults) ?? '?'}</span>F - <span>${f2(st.score / Math.max(1, st.piecesplaced))}</span> SPP - <span>${f2(ag.pps)}</span> PPS`; }
   else { const zn = st.zenith || {}, alt = +zn.altitude || (typeof zAlt === 'function' ? zAlt(r) : 0) || 0, t = wt(st.finaltime || 0), xz = (r.extras && r.extras.zenith) || {}, ms = (xz.mods || []).filter(m => m !== 'expert');
     res = `${ms.length ? `<i class="recmods">${modFlatHTML(ms)}</i> ` : ''}${Math.floor(alt).toLocaleString('en-US')}<span class="ms">.${Math.floor(alt % 1 * 10)}</span><span class="unit">M</span>`;
-    ex = [`<span>${t.m}:${t.s}</span>.${t.ms}`, xz.finalPos >= 1 ? `#<span>${xz.finalPos}</span>/${xz.finalCount}` : '', `<span>${st.kills ?? 0}</span> KO${st.kills === 1 ? '' : "'s"}`,
+    ex = [`<span>${t.m}:${t.s}</span>.${t.ms}`, xz.finalPos >= 1 ? `№<span>${xz.finalPos}</span>/${xz.finalCount}` : '', `<span>${st.kills ?? 0}</span> KO${st.kills === 1 ? '' : "'s"}`,
       zn.avgrankpts ? `avg. speed <span>${f2(zn.avgrankpts / ((st.finaltime || 1) / 1000 * 60))}</span>, peak <span>${Math.floor(zn.peakrank || 1)}</span>` : '', `<span>${f2(ag.apm)}</span> APM`, `<span>${f2(ag.pps)}</span> PPS`].filter(Boolean).join(' - '); }
   return recRowHTML(i, own, ts, res, ex);
 }
@@ -14518,7 +14532,7 @@ document.addEventListener('click', e => { if (e.target && e.target.id === 'meMyP
 //   點一列 → 官方 Js.loadReplay(replay, { back: 'tetra_me', record })：先開這一局的結算頁（isreplay：沒有 AGAIN），在結算頁按 REPLAY 才進回放
 function renderMe(){
   const p = loadProfile();
-  const TABS = [['recent','RECENT'],['40l','40 LINES'],['blitz','BLITZ'],['qp','QUICK PLAY'],['exqp','expert quick play'],['chqp','challenge quick play'],['tl','TETRA LEAGUE']];
+  const TABS = [['recent','RECENT'],['40l','40 LINES'],['blitz','BLITZ'],['qp','QUICK PLAY'],['exqp','EXPERT QUICK PLAY'],['chqp','CHALLENGE QUICK PLAY'],['tl','TETRA LEAGUE']];
   if (!TABS.some(t => t[0] === meTab)) meTab = 'recent';
   $('meTabs').innerHTML = TABS.map(([k, n]) => `<button data-k="${k}" aria-pressed="${k === meTab}">${n}</button>`).join('');
   $('meTabs').querySelectorAll('button').forEach(b => b.onclick = () => { meTab = b.dataset.k; renderMe(); });
@@ -14534,7 +14548,7 @@ function renderMe(){
     if (g.mode === 'qp' || g.mode === 'exqp' || g.mode === 'chqp'){
       const ms = (g.mods || '').split(',').filter(Boolean), msx = ms.filter(m => m !== 'expert'), t = wt(secs * 1000);
       res = `${msx.length ? `<i class="recmods">${modFlatHTML(msx)}</i> ` : ''}${Math.floor(g.v).toLocaleString('en-US')}<span class="ms">.${Math.floor(g.v % 1 * 10)}</span><span class="unit">M</span>`;
-      ex = [`<span>${t.m}:${t.s}</span>.${t.ms}`, g.pos ? `#<span>${g.pos}</span>/${g.cnt}` : '', g.kos != null ? `<span>${g.kos}</span> KO${g.kos === 1 ? '' : "'s"}` : '', g.avgCsp ? `avg. speed <span>${f2(g.avgCsp)}</span>, peak <span>${g.peakCsp}</span>` : '', sp(f2(g.apm), ' APM'), sp(f2(g.pps), ' PPS')].filter(Boolean).join(' - ');
+      ex = [`<span>${t.m}:${t.s}</span>.${t.ms}`, g.pos ? `№<span>${g.pos}</span>/${g.cnt}` : '', g.kos != null ? `<span>${g.kos}</span> KO${g.kos === 1 ? '' : "'s"}` : '', g.avgCsp ? `avg. speed <span>${f2(g.avgCsp)}</span>, peak <span>${g.peakCsp}</span>` : '', sp(f2(g.apm), ' APM'), sp(f2(g.pps), ' PPS')].filter(Boolean).join(' - ');
     } else if (g.mode === '40l'){
       const t = wt((g.v || 0) * 1000);
       res = g.v ? `${t.m}:${t.s}<span class="ms">.${t.ms}</span>` : `<span>${g.lines ?? 0}/40</span>`;
@@ -14543,7 +14557,7 @@ function renderMe(){
       res = Math.round(g.v).toLocaleString('en-US');
       ex = [`LV<span>${g.lv ?? 1}</span>`, sp(pcs, ' pieces'), sp(g.faults ?? '?', 'F'), pcs ? sp(f2(g.v / pcs), ' SPP') : '', sp(f2(g.pps), ' PPS')].filter(Boolean).join(' - ');
     } else if (g.mode === 'tl'){
-      own = meTab === 'recent' ? `tetra league ${ycTxt('VS')} ${tlEsc(String(g.opp || '').toUpperCase())}` : `${ycTxt('VS')} ${tlEsc(String(g.opp || '').toUpperCase())}`;
+      own = meTab === 'recent' ? `TETRA LEAGUE ${ycTxt('VS')} ${tlEsc(String(g.opp || '').toUpperCase())}` : `${ycTxt('VS')} ${tlEsc(String(g.opp || '').toUpperCase())}`;
       res = `${ycTxt(g.won ? 'VICTORY' : 'DEFEAT')} ${tlEsc(String(g.score || ''))}`;
       ex = [sp(f2(g.apm), ' APM'), sp(f2(g.pps), ' PPS'), sp(f2(g.v), ' VS')].join(' - ');
     } else { res = `${g.v}`; ex = [sp(pcs, ' pieces'), sp(f2(g.pps), ' PPS')].join(' - '); }
