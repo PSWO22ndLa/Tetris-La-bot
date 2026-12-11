@@ -752,6 +752,7 @@ function lbDecide(o){
             st.la = act; if (spA) st.ls = m.type;
           } else if (!r.n && spA && (LB_R.warlock || LB_R.allspin)){ st.la = (LB_R.warlock ? 'spin' : m.type + '-Spin' + (m.spin === 1 && m.type === 'T' ? 'm' : '')) + '0'; st.ls = m.type; }
           let gN = s.gN;
+          if (!G && LBW.dig && r.n && s.gN){ const dg = lbPop(r.ys >>> (BOT_H - s.gN)); gN = s.gN - dg; rew += LBW.dig * dg; }   // dig：每挖掉一行垃圾加分（高樓層的垃圾洞是歪的，不獎勵它就一直疊在上面等 Quad）
           if (G){
             const garb = r.n && s.gN ? lbPop(r.ys >>> (BOT_H - s.gN)) : 0;   // 消掉的行有幾行在垃圾區（垃圾都在最底下）
             gN = s.gN - garb;
