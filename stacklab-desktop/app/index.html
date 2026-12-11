@@ -7891,7 +7891,7 @@ const lbStyleFor = mode => { const k = mode.slice(6), on = typeof climb !== 'und
   return k; };
 function labotBrainApply(){
   let mode = 'classic', net = null;
-  try { mode = localStorage.getItem('bp:labotMode') || 'neural'; const t = localStorage.getItem('bp:labotNN'); net = t ? JSON.parse(t) : null; } catch(e){}
+  try { mode = localStorage.getItem('bp:labotMode') || 'classic'; const t = localStorage.getItem('bp:labotNN'); net = t ? JSON.parse(t) : null; } catch(e){}
   if (mode === 'classic') LB_NN = null;
   else if (/^style:/.test(mode) && LB_STYLE_NETS[mode.slice(6)]){ const N = LB_STYLE_NETS[lbStyleFor(mode)]; LB_NN = { layers: N.layers, ym: 0, ys: 1, v: 2, pure: false, mix: 1, dist: true, clip: N.clip, k: N.k, style: true, allspinOK: N === LB_STYLE_NETS.allspin }; net = null; }
   else { const N = net || LB_NN_STARTER; LB_NN = { layers: N.layers, ym: N.ym, ys: N.ys, v: N.v || (N.layers[0].n === 277 ? 2 : 1), pure: !N.dist && mode === 'neural', mix: 1, dist: !!N.dist, clip: N.clip, rerank: N.rerank, k: N.k }; }   // v3 蒸餾網路（dist）：搜尋用規則版、最後一層前 N 名用網路修正
@@ -7948,10 +7948,10 @@ function lbNNv2(f, b, hold){
   return a[0] * (N.ys || 1) + (N.ym || 0);
 }
 function LB_NN_LEAF(b, st, hold){
-  if (LB_NN.dist){ const c = LB_NN.clip || 150; return lbEvalB(b) + (LBW.chain || 0) * Math.max(0, st.b2b - 3) + (LB_NN.k ?? 1) * Math.max(-c, Math.min(c, lbNNv2(lbFeatB(b, st), b, hold))); }
+  if (LB_NN.dist){ const c = LB_NN.clip || 150; return lbEvalB(b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LBW.relAt || 1e9) - 3) + (LB_NN.k ?? 1) * Math.max(-c, Math.min(c, lbNNv2(lbFeatB(b, st), b, hold))); }
   const f = lbFeatB(b, st), v = (LB_NN.v === 2 ? lbNNv2(f, b, hold) : lbNNv(f)) * LBW.atk;
   if (LB_NN.pure) return v;
-  return lbEvalB(b) + (LBW.chain || 0) * Math.max(0, st.b2b - 3) + (LB_NN.mix || 1) * v;
+  return lbEvalB(b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LBW.relAt || 1e9) - 3) + (LB_NN.mix || 1) * v;
 }
 
 const lbSx = t => LB_R.sx && LB_R.sx[t] != null ? LB_R.sx[t] : t === 'O' ? 4 : 3;
@@ -7977,10 +7977,12 @@ function lbTables(only){
 }
 function lbPop(v){ v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
 function lbToBits(bd){ const b = new Uint32Array(BOT_H); for (let y = 0; y < BOT_H; y++){ let r = 0; for (let x = 0; x < W; x++) if (bd[y * W + x]) r |= 1 << x; b[y] = r; } return b; }
+function lbFlat(P){ P.rd = P.rows.map(r => r[0]); P.rm = P.rows.map(r => r[1]); return P.rd; }
 function lbFitsB(bb, P, x, y){
   if (x + P.minX < 0 || x + P.maxX >= W) return false;
-  const R = P.rows;
-  for (let i = 0; i < R.length; i++){ const Y = y + R[i][0]; if (Y >= BOT_H) return false; if (Y >= 0 && (bb[Y] & (x >= 0 ? R[i][1] << x : R[i][1] >> -x))) return false; }
+  const D = P.rd || lbFlat(P), M = P.rm, n = D.length;               // 每列的位移／遮罩攤平成兩個陣列（這個函式是搜尋裡最熱的）
+  if (x >= 0){ for (let i = 0; i < n; i++){ const Y = y + D[i]; if (Y >= BOT_H) return false; if (Y >= 0 && (bb[Y] & (M[i] << x))) return false; } }
+  else { const sx = -x; for (let i = 0; i < n; i++){ const Y = y + D[i]; if (Y >= BOT_H) return false; if (Y >= 0 && (bb[Y] & (M[i] >> sx))) return false; } }
   return true;
 }
 const lbOccB = (bb, x, y) => x < 0 || x >= W || y >= BOT_H || (y >= 0 && ((bb[y] >> x) & 1) === 1);
@@ -7994,8 +7996,13 @@ function lbSpinB(bb, type, rot, x, y, kick){                        // 最後一
   }
   return imm ? 1 : 0;
 }
+const LB_KC = {};                                                    // 踢牆表快取（每種方塊 16 格）：原本每次都組字串查表，佔搜尋時間 ~19%
 function lbKicks(type, from, to){
+  const kc = LB_KC[type]; if (kc){ const v = kc[from * 4 + to]; if (v) return v; }
   if (!'IJLOSTZ'.includes(type) || type.length > 1) return lbAscK((to - from) & 3);
+  return (LB_KC[type] || (LB_KC[type] = new Array(16)))[from * 4 + to] = lbKicks0(type, from, to);
+}
+function lbKicks0(type, from, to){
   if (((to - from + 4) & 3) === 2) return KICK_180[`${from}${to}`] || [[0, 0]];
   return (type === 'I' ? KICK_I_PLUS : KICK_JLSTZ)[`${from}${to}`] || [[0, 0]];
 }
@@ -8010,7 +8017,9 @@ function lbMovesB(bb, type){
   const G20 = !!LB_R.g20, fl = (P, x, y) => { while (lbFitsB(bb, P, x, y + 1)) y++; return y; };
   // 狀態打包：((y+4)*32 + (x+4))*8 + rot*2 + 最後是否旋轉；佇列再 *8 + (kick+1)
   const push = (x, y, r, l, k) => { const s = (((y + 4) << 5) + x + 4) * 8 + r * 2 + l; if (LB_SEEN[s] === g) return; LB_SEEN[s] = g; LB_Q[qt++] = s * 8 + k + 1; };
-  push(sx, G20 ? fl(T[0], sx, 0) : 0, 0, 0, -1);
+  // 盤面最上面那塊空的區域不用一格一格走：直接從「堆疊頂端上面 4 行」開始（那裡每個位置、每個方向都到得了），搜尋的狀態數少一半以上
+  let y0 = 0; if (!G20){ let top = 0; while (top < BOT_H && !bb[top]) top++; y0 = Math.max(0, top - 4); }
+  push(sx, G20 ? fl(T[0], sx, 0) : y0, 0, 0, -1);
   while (qh < qt){
     const v = LB_Q[qh++], k = (v & 7) - 1, s = v >> 3, l = s & 1, r = (s >> 1) & 3, xy = s >> 3, x = (xy & 31) - 4, y = (xy >> 5) - 4, P = T[r];
     if (lbFitsB(bb, P, x - 1, y)) push(x - 1, G20 ? fl(P, x - 1, y) : y, r, 0, -1);
@@ -8018,9 +8027,10 @@ function lbMovesB(bb, type){
     if (!G20 && lbFitsB(bb, P, x, y + 1)) push(x, y + 1, r, 0, -1);
     else {
       const spin = l ? lbSpinB(bb, type, r, x, y, k) : 0;
-      const c = P.cells.map(([cx, cy]) => (y + cy) * W + x + cx).sort((a, b) => a - b);
-      const ck = c.length === 4 ? ((c[0] * 512 + c[1]) * 512 + c[2]) * 512 + c[3] : c.join(','), prev = out.get(ck);
-      if (!prev || spin > prev.spin) out.set(ck, { type, rot: r, x, y, spin, cells: c });
+      const O = P.ordW === W ? P.ord : (P.ordW = W, P.ord = P.cells.map(([cx, cy]) => cy * W + cx).sort((a, b) => a - b)), base = y * W + x;   // 格子順序只跟形狀有關 → 排一次就好
+      if (O.length === 4){ const ck = (((base + O[0]) * 512 + base + O[1]) * 512 + base + O[2]) * 512 + base + O[3], prev = out.get(ck);
+        if (!prev || spin > prev.spin) out.set(ck, { type, rot: r, x, y, spin, cells: [base + O[0], base + O[1], base + O[2], base + O[3]] }); }
+      else { const c = O.map(v => base + v), ck = c.join(','), prev = out.get(ck); if (!prev || spin > prev.spin) out.set(ck, { type, rot: r, x, y, spin, cells: c }); }
     }
     if (type === 'O'){ if (LB_OSPIN && !l) push(x, y, (r + 1) & 3, 1, -1); continue; }   // Bleeding Hearts：O 原地「轉」一下也算旋轉（O-Spin）
     for (const d of LB_DIRS){
@@ -8094,23 +8104,24 @@ const LB_TSTC = new Map();
 function lbTstB(b){
   const full = (1 << W) - 1;
   // 快速排除（實測這個函式佔搜尋 ~27%）：TST 要三行連續都幾乎滿（每行最多缺 2 格），而且要有屋簷（被蓋住的空格）
-  let ok = false, seen = 0, cov = false;
+  let seen = 0, cov = false;
   for (let y = 0; y < BOT_H; y++){ if (seen & ~b[y] & full) cov = true; seen |= b[y]; }
   if (!cov) return 0;
-  for (let y = 0; y + 2 < BOT_H && !ok; y++) if (lbPop(b[y]) >= W - 2 && lbPop(b[y + 1]) >= W - 2 && lbPop(b[y + 2]) >= W - 2) ok = true;
-  if (!ok) return 0;
-  for (const rot of [1, 3]){
-    const P = LBT.T[rot];
-    for (let x = -1; x < W - 1; x++){
-      let y = -2; while (y < BOT_H && lbFitsB(b, P, x, y + 1)) y++;   // 直接掉下去會停的位置以下才可能是洞
-      for (let yy = y + 1; yy < BOT_H - 2; yy++){
+  // 直的 T 塞進去要一次消三行 → 那三行原本一定是缺 1、缺 2、缺 1 格：只檢查這種位置（原本每一欄每一列都試，佔搜尋 ~35%）
+  for (let yy = 0; yy < BOT_H - 2; yy++){
+    if (lbPop(b[yy]) !== W - 1 || lbPop(b[yy + 1]) !== W - 2 || lbPop(b[yy + 2]) !== W - 1) continue;
+    for (const rot of [1, 3]){
+      const P = LBT.T[rot];
+      for (let x = -1; x < W - 1; x++){
         if (!lbFitsB(b, P, x, yy) || lbFitsB(b, P, x, yy + 1)) continue;
         if (lbOccB(b, x, yy) + lbOccB(b, x + 2, yy) + lbOccB(b, x, yy + 2) + lbOccB(b, x + 2, yy + 2) < 3) continue;
         let n = 0;
         for (const [dy, mk] of P.rows){ const r = b[yy + dy] | (x >= 0 ? mk << x : mk >> -x); if (r === full) n++; }
         if (n !== 3) continue;
-        // 形狀對了才真的跑一次 T 的落點搜尋，確認走得進去而且是正式 T-Spin。實測這裡佔了搜尋時間的 1/4（TST 洞會一路留在後代盤面上）→ 用盤面當 key 快取
-        let key = rot + ':' + x + ':' + yy; for (let r = 0; r < BOT_H; r++) key += ',' + b[r];   // 整個盤面（上面的屋簷也會擋路）
+        let y = -2; while (y < BOT_H && lbFitsB(b, P, x, y + 1)) y++;   // 直接掉下去會停的位置以下才算洞
+        if (yy <= y) continue;
+        // 形狀對了才真的跑一次 T 的落點搜尋，確認走得進去而且是正式 T-Spin（用盤面當 key 快取）
+        let key = rot + ':' + x + ':' + yy; for (let r = 0; r < BOT_H; r++) key += ',' + b[r];
         let hit = LB_TSTC.get(key);
         if (hit === undefined){ hit = 0; for (const m of lbMovesB(b, 'T').values()) if (m.rot === rot && m.x === x && m.y === yy && m.spin === 2){ hit = 1; break; } if (LB_TSTC.size > 20000) LB_TSTC.clear(); LB_TSTC.set(key, hit); }
         if (hit) return 1;
@@ -8793,7 +8804,7 @@ function lbGoalEval(G, b, gN){
   }
   return 0;
 }
-const LBW = { holes:3.5, cover:1.3, bump:0.2322, rowT:0.3318, sum:0.0032, danger:1.2, well:0.2642, tsd:8.6557, tst:20, atk:3.8596, burn:5.076, b2b:20, tspin:0.9273, pc:11.9621, chain:5, b2bLv:4, beam:12, depth:6, b2bSafe:14, pillar:3, newHole:6, well2:8, tstPot:0 };   // pillar：倒數第二欄當井、最外欄是柱子 → 扣分（bench：柱子盤面 5%→0.4%，B2B 斷 0.44→0.11／100 顆）   // b2bSafe 4→14：實戰盤面 hpad=4＋排隊垃圾，舊值疊 6 行就完全不管 B2B（使用者：一直 PC／單消不走 B2B）   // 權重：自我對局 (1+2)-ES 自動調參（深度 6、beam 20；乾淨盤面＋少量垃圾、含 QP 的 Surge／Single 規則）；驗證集每顆攻擊 乾淨 0.82／少垃圾 0.81
+const LBW = { holes:3.5, cover:1.3, bump:0.2322, rowT:0.3318, sum:0.0032, danger:1.2, well:0.2642, tsd:8.6557, tst:20, atk:3.8596, burn:5.076, b2b:20, tspin:0.9273, pc:11.9621, chain:5, b2bLv:4, beam:12, depth:6, b2bSafe:14, pillar:3, newHole:6, well2:8, tstPot:0, relAt:20 };   // relAt：B2B 接到這麼長之後，鏈的價值不再往上加 → 搜尋會在方便的時候斷 B2B 放 Surge（以前永遠不放，Surge 存到死；離線對戰實際打出的每顆攻擊 0.75→0.80）   // pillar：倒數第二欄當井、最外欄是柱子 → 扣分（bench：柱子盤面 5%→0.4%，B2B 斷 0.44→0.11／100 顆）   // b2bSafe 4→14：實戰盤面 hpad=4＋排隊垃圾，舊值疊 6 行就完全不管 B2B（使用者：一直 PC／單消不走 B2B）   // 權重：自我對局 (1+2)-ES 自動調參（深度 6、beam 20；乾淨盤面＋少量垃圾、含 QP 的 Surge／Single 規則）；驗證集每顆攻擊 乾淨 0.82／少垃圾 0.81
 // 復活任務模式用的權重（上一輪調參的結果：比較不執著 B2B，任務完成率比較高）
 // 活動方塊（五連塊／六連塊／MUTATION）：B2B、T-Spin 洞、TST、開局這套全部是照四連塊調的——五連塊會一直留 T-Spin 洞、不肯普通消行而疊死（使用者回報）。
 // 換成保命權重：不扣普通消行、不獎勵 TSD／TST／井、洞跟高度扣重；spin（卡死轉進去）照樣靠攻擊分加分
@@ -8892,7 +8903,7 @@ function lbDecide(o){
           const plain = r.n > 0 && r.n < 4 && !m.spin;                 // 普通消行（會斷 B2B）
           let b2bK = 1;                                               // 疊太高時 B2B 讓位給地形（保命優先）：b2bSafe 高度以上線性降到 0
           if (LBW.b2bSafe){ let t = 0; while (t < BOT_H && !s.bd[t]) t++; b2bK = Math.max(0, Math.min(1, 1 - (BOT_H - t + (LB_R.hpad || 0) + Math.max(0, (LB_R.pend || 0) - atk) - LBW.b2bSafe) / 6)); }   // pend 先扣掉這一手的攻擊（會先抵銷排隊垃圾）：不然 F10 一直有大垃圾在排，B2B 權重永遠被壓成 0
-          let rew = LB_NN && LB_NN.pure && !G ? LBW.atk * atk + (r.pc ? LBW.pc : 0) : LBW.atk * atk - (plain && !r.pc ? LBW.burn * r.n * b2bK : 0) - (brokeB2B ? (LBW.b2b + (LBW.b2bLv || 0) * s.st.b2b) * b2bK : 0) + (r.pc ? LBW.pc : 0) + (spA === 2 && r.n ? LBW.tspin : 0);
+          let rew = LB_NN && LB_NN.pure && !G ? LBW.atk * atk + (r.pc ? LBW.pc : 0) : LBW.atk * atk - (plain && !r.pc ? LBW.burn * r.n * b2bK : 0) - (brokeB2B ? (LBW.b2b + (LBW.b2bLv || 0) * Math.min(s.st.b2b, LBW.relAt || 1e9)) * b2bK : 0) + (r.pc ? LBW.pc : 0) + (spA === 2 && r.n ? LBW.tspin : 0);
           if (LB_R.poly && LBW.pRowT){                                 // Dellacherie 的兩個「這一手」特徵：落點高度（扣）、消行時方塊自己被消掉幾格×行數（加）
             let ys = 0, ero = 0; for (const k of m.cells){ const y = (k / W) | 0; ys += y; if (r.ys >> y & 1) ero++; }
             rew += (LBW.pEro || 3.4) * r.n * ero - (LBW.pLand || 4.5) * (BOT_H - ys / m.cells.length);
@@ -8935,13 +8946,14 @@ function lbDecide(o){
           }
           // 同盤面＋同 HOLD 只留分數高的那個（不同順序放出一樣的盤面很常見，留著會把 beam 塞滿）
           let h1 = 0, h2 = 7; for (let y = 0; y < BOT_H; y++){ h1 = (Math.imul(h1, 31) + r.b[y]) | 0; h2 = (Math.imul(h2, 1000003) ^ r.b[y]) | 0; }
-          const key = h1 + ':' + h2 + ':' + op.hold + ':' + st.b2b + ':' + (st.la || '');
-          const acc = s.acc + rew;
-          const old = seen.get(key);
+          const acc = s.acc + rew, la = st.la || '';
+          let bucket = seen.get(h1), old = null;                        // 用數字當 key（原本每個子節點都要組一個字串）
+          if (bucket){ for (let i = 0; i < bucket.length; i++){ const c = bucket[i]; if (c.k2 === h2 && c.hold === op.hold && c.kb === st.b2b && c.kl === la){ old = c; break; } } }
+          else seen.set(h1, bucket = []);
           if (old){ if (acc > old.acc){ old.score += acc - old.acc; old.acc = acc; old.st = st; old.first = s.first || { m, held: op.held, atk }; } continue; }
-          const child = { bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type };
-          child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, st.b2b - 3)) + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
-          seen.set(key, child); next.push(child);
+          const child = { k2: h2, kb: st.b2b, kl: la, bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type };
+          child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LBW.relAt || 1e9) - 3)) + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
+          bucket.push(child); next.push(child);
         }
       }
     }
@@ -9040,8 +9052,8 @@ function lbWorker(){
   if (LBWK !== null) return LBWK || null;
   try {
     lbBuildBook();
-    const fns = [lbAscK, lbEvalPolyB, lbTables, lbPop, lbToBits, lbFitsB, lbSpinB, lbKicks, lbMovesB, lbPlaceB, comboAttack, lbAttack, lbHolesB, lbTsdB, lbTstB, lbTstPotB, lbEvalB, lbFeatB, lbPolFeat, lbPolicy, lbNNv, lbNNv2, LB_NN_LEAF, lbSetupAnchor, lbSetupPlan, lbMidBookMove, rootTop0, lbPcMove, lbBookMove, lbGoalRew, lbGoalPot, lbTmplScore, lbTmplAnchor, lbComboPot, lbGoalEval, lbOHover, lbDecide].map(f => f.toString()).join('\n');
-    const src = `let W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK, LB_NN = null, LB_POL = null, LB_QX = true, LBT = null, PER = 8, LB_R = {}; const LB_ASCK = {}; const lbSx = ${lbSx.toString()}; let LB_DIRS = [1, 3, 2], LB_OSPIN = false; const LB_GW = ${LB_GW}, LB_GPOT = ${JSON.stringify(LB_GPOT)}, LB_TMPL = ${JSON.stringify(LB_TMPL)}, LB_SETUPS = ${JSON.stringify(lbBuildSetups() || [])}, LB_MIDBOOK = ${JSON.stringify(lbBuildMidBook() || [])}, LB_GTMPL = ${JSON.stringify(LB_GTMPL)}, LBW_G = ${JSON.stringify(LBW_G)}, LBW_P = ${JSON.stringify(LBW_P)}, LBW_PD = ${JSON.stringify(LBW_PD)}; function botFill(){}
+    const fns = [lbAscK, lbEvalPolyB, lbTables, lbPop, lbToBits, lbFlat, lbFitsB, lbSpinB, lbKicks, lbKicks0, lbMovesB, lbPlaceB, comboAttack, lbAttack, lbHolesB, lbTsdB, lbTstB, lbTstPotB, lbEvalB, lbFeatB, lbPolFeat, lbPolicy, lbNNv, lbNNv2, LB_NN_LEAF, lbSetupAnchor, lbSetupPlan, lbMidBookMove, rootTop0, lbPcMove, lbBookMove, lbGoalRew, lbGoalPot, lbTmplScore, lbTmplAnchor, lbComboPot, lbGoalEval, lbOHover, lbDecide].map(f => f.toString()).join('\n');
+    const src = `let W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK, LB_NN = null, LB_POL = null, LB_QX = true, LBT = null, PER = 8, LB_R = {}; const LB_ASCK = {}; const LB_KC = {}; const lbSx = ${lbSx.toString()}; let LB_DIRS = [1, 3, 2], LB_OSPIN = false; const LB_GW = ${LB_GW}, LB_GPOT = ${JSON.stringify(LB_GPOT)}, LB_TMPL = ${JSON.stringify(LB_TMPL)}, LB_SETUPS = ${JSON.stringify(lbBuildSetups() || [])}, LB_MIDBOOK = ${JSON.stringify(lbBuildMidBook() || [])}, LB_GTMPL = ${JSON.stringify(LB_GTMPL)}, LBW_G = ${JSON.stringify(LBW_G)}, LBW_P = ${JSON.stringify(LBW_P)}, LBW_PD = ${JSON.stringify(LBW_PD)}; function botFill(){}
 const LB_SEEN = new Uint32Array(8192), LB_Q = new Int32Array(8192); let LB_GEN = 0; const LB_H = new Int32Array(32), LB_TOP = new Int32Array(32), LB_HH = new Int32Array(32), LB_TSTC = new Map(), LB_FH = new Int32Array(32), LB_FT = new Int32Array(32), LB_NN_PO = 'IJLOSTZ';
 const lbOccB = ${lbOccB.toString()};
 ${fns}
@@ -9051,12 +9063,12 @@ onmessage = e => { const d = e.data; if (d.init){ ({ W, BOT_H, SHAPES, KICK_JLST
   if (d.W && d.W !== W){ W = d.W; LBT = null; } if (d.depth) LBW.depth = d.depth;
   if (d.shapes) for (const k in d.shapes){ if (!SHAPES[k]){ SHAPES[k] = d.shapes[k]; } }
   // 思考時間有多少就搜多寬：量上一次「每單位 beam 花幾 ms」，換算這次能開多寬（手機慢就自動變窄）
-  if (d.budget) LBW.beam = Math.max(8, Math.min(40, Math.round(d.budget / PER)));
+  if (d.budget) LBW.beam = Math.max(8, Math.min(48, Math.round(d.budget / PER)));   /* 上限 40→48：離線對戰寬度 32–48 每顆攻擊 0.90–0.98（寬度 8 只有 0.80） */
   if (d.rules && d.rules.poly) LBW.beam = Math.max(LBW.beam, 24);   // 活動方塊：beam 12→24 存活率差很多（bench：150 顆內頂死 5/6 → 0/6）
   const t0 = performance.now();
   const r = lbDecide({ deadline: d.timeLimit ? t0 + d.timeLimit : 0, bd: new Uint8Array(d.bd), hold: d.hold, q: d.q, bag: [], b2b: d.b2b, combo: d.combo, noBook: d.noBook, goal: d.goal, lastType: d.lastType, ospin: d.ospin, ready: d.ready, holes: d.holes, pend: d.pend, rules: d.rules || null, setups: d.setups, setupKey: d.setupKey, midBook: d.midBook, book: d.book });
   if (r && !r.book && !r.pc) PER = PER * 0.7 + 0.3 * Math.max(1, (performance.now() - t0) / LBW.beam);
-  postMessage({ id: d.id, r: r ? { m: r.m, held: r.held, pol: !!r.pol, book: r.book || null, hover: r.hover || 0 } : null }); };`;
+  postMessage({ id: d.id, r: r ? { bw: LBW.beam, ms: performance.now() - t0, m: r.m, held: r.held, pol: !!r.pol, book: r.book || null, hover: r.hover || 0 } : null }); };`;
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     const SH = {}; for (const t of PIECE_ORDER) SH[t] = SHAPES[t].map(st => st.map(c => c.slice()));
     w.postMessage({ init: { W, BOT_H, SHAPES: SH, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL,
@@ -9068,7 +9080,7 @@ onmessage = e => { const d = e.data; if (d.init){ ({ W, BOT_H, SHAPES, KICK_JLST
   return LBWK || null;
 }
 // 要一個決策：有 Worker 就非同步，沒有就當場算
-const lbDepthFor = pps => 6;   /* 快的時候也看 6 步，靠 timeLimit 截斷（實測 depth 4＋45ms 在有垃圾時 B2B 常斷） */ const lbTimeFracFor = pps => pps > 12 ? 0.3 : 0.5;   /* 12 PPS 以上：一幀約 16ms，想太久會拖到下一幀以後，實際 PPS 上不去 */                       // 快的時候最多看 4 步，另外有時間上限（timeLimit）：來不及就用算到的那一層   // 8–10 PPS 一顆只有 100–125ms：看 2 步（桌機實測 ~15ms、手機約 3 倍）
+const lbDepthFor = pps => 6;   /* 快的時候也看 6 步，靠 timeLimit 截斷（實測 depth 4＋45ms 在有垃圾時 B2B 常斷） */ const lbTimeFracFor = pps => pps > 12 ? 0.3 : 0.8;   /* 12 PPS 以上：一幀約 16ms，想太久會拖到下一幀以後，實際 PPS 上不去 */                       // 快的時候最多看 4 步，另外有時間上限（timeLimit）：來不及就用算到的那一層   // 8–10 PPS 一顆只有 100–125ms：看 2 步（桌機實測 ~15ms、手機約 3 倍）
 function lbPolyShapes(o){ const out = {}; for (const t of [o.hold, ...o.q]) if (t && !PIECE_ORDER.includes(t) && SHAPES[t]) out[t] = SHAPES[t].map(st => st.map(c => c.slice())); return out; }
 function lbRequest(o, cb){
   botFill(o);
@@ -18018,7 +18030,7 @@ function demoRequest(o, cb){
   if (!w){ const keep = LBW.depth; LBW.depth = 4; const r = lbDecide(o); LBW.depth = keep; cb(r); return; }
   const id = ++LBWK_id; LBWK_cb.set(id, r => cb(r === undefined ? lbDecide(o) : r));
   const shapes = {}; for (const t of [o.hold, ...o.q]) if (t && !PIECE_ORDER.includes(t) && SHAPES[t]) shapes[t] = SHAPES[t].map(st => st.map(c => c.slice()));
-  const PP = DEMO.ppsNow || DEMO.pps; w.postMessage({ id, W, depth: lbDepthFor(PP), budget: Math.max(45, 1000 / PP * 0.4), timeLimit: PP > 3.2 ? Math.max(45, 1000 / PP * lbTimeFracFor(PP)) : 0,   /* 每顆至少想 45ms：高 PPS 想不過來就慢一點，不要用沒想完的半套結果亂放 */ noBook: o.noBook || !!o.goal, goal: o.goal || null, ospin: !!(climb && climb.hearts), ready: 0, holes: [], pend: o.pend,
+  const PP = DEMO.ppsNow || DEMO.pps; w.postMessage({ id, W, depth: lbDepthFor(PP), budget: Math.max(PP > 12 ? 25 : 45, 1000 / PP * 0.65), timeLimit: PP > 3.2 ? Math.max(PP > 12 ? 25 : 45, 1000 / PP * lbTimeFracFor(PP)) : 0,   /* 每顆至少想 45ms：高 PPS 想不過來就慢一點，不要用沒想完的半套結果亂放 */ noBook: o.noBook || !!o.goal, goal: o.goal || null, ospin: !!(climb && climb.hearts), ready: 0, holes: [], pend: o.pend,
     lastType: null, bd: o.bd.buffer.slice(0), hold: o.hold || null, q: o.q.slice(), b2b: o.b2b, combo: o.combo, rules: o.rules, shapes });
 }
 // 決策 → 動作序列：[hold]、每個旋轉一步、左右／往下一步（連續往下合成一步）、最後硬降
@@ -22071,7 +22083,7 @@ renderKeys();
 // La bot 大腦設定（設定頁 CUSTOMIZATION）
 { const M = $('labotMode'), F = $('labotNNFile'), note = () => { const r = labotBrainApply(), N = $('labotNNNote');
     if (N) N.textContent = /^style:/.test(r.mode) && LB_STYLE_NETS[r.mode.slice(6)] ? `Imitates ${LB_STYLE_NAME[r.mode.slice(6)]}'s piece placement, learned from their official replays (picks the same spot as them ${LB_STYLE_NETS[r.mode.slice(6)].top1}% of the time on unseen moves). Copies their choices, not their speed or skill.` : r.mode === 'classic' ? 'Hand-tuned rules (default). The network URL still updates in the background.' : `${r.mode === 'neural' ? 'Network only' : 'Rules + network correction'} · weights: ${r.custom ? 'your network' : 'starter (round 1)'}${r.samples ? ` · trained on ${r.samples.toLocaleString('en-US')} positions` : ''}.`; };
-  try { M.value = localStorage.getItem('bp:labotMode') || 'neural'; } catch(e){}
+  try { M.value = localStorage.getItem('bp:labotMode') || 'classic'; } catch(e){}
   M.onchange = () => { try { localStorage.setItem('bp:labotMode', M.value); } catch(e){} note(); };
   $('labotNNPick').onclick = () => F.click();
   F.onchange = async () => { const f = F.files[0]; F.value = ''; if (!f) return;
