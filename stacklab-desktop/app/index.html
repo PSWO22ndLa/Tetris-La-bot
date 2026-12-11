@@ -7875,7 +7875,7 @@ function labotBrainApply(){
   let mode = 'classic', net = null;
   try { mode = localStorage.getItem('bp:labotMode') || 'style:pro'; const t = localStorage.getItem('bp:labotNN'); net = t ? JSON.parse(t) : null; } catch(e){}
   if (mode === 'classic') LB_NN = null;
-  else if (/^style:/.test(mode) && LB_STYLE_NETS[mode.slice(6)]){ const N = LB_STYLE_NETS[lbStyleFor(mode)]; LB_NN = { layers: N.layers, ym: 0, ys: 1, v: 2, pure: false, mix: 1, dist: true, clip: N.clip, k: N.k }; net = null; }
+  else if (/^style:/.test(mode) && LB_STYLE_NETS[mode.slice(6)]){ const N = LB_STYLE_NETS[lbStyleFor(mode)]; LB_NN = { layers: N.layers, ym: 0, ys: 1, v: 2, pure: false, mix: 1, dist: true, clip: N.clip, k: N.k, style: true }; net = null; }
   else { const N = net || LB_NN_STARTER; LB_NN = { layers: N.layers, ym: N.ym, ys: N.ys, v: N.v || (N.layers[0].n === 277 ? 2 : 1), pure: !N.dist && mode === 'neural', mix: 1, dist: !!N.dist, clip: N.clip, rerank: N.rerank, k: N.k }; }   // v3 蒸餾網路（dist）：搜尋用規則版、最後一層前 N 名用網路修正
   try { if (typeof LBWK !== 'undefined' && LBWK) LBWK.postMessage({ nn: LB_NN }); } catch(e){}
   return { mode, custom: !!net, samples: net && net.samples };
@@ -8778,6 +8778,11 @@ function lbDecide(o){
     const WS = o.rules.polyK === 'mut' ? LBW_P : LBW_PD;
     const keep = {}; for (const k in WS){ keep[k] = LBW[k]; LBW[k] = WS[k]; } const nn = LB_NN; LB_NN = null;
     o._pw = true; try { return lbDecide(o); } finally { Object.assign(LBW, keep); LB_NN = nn; o._pw = false; }
+  }
+  // 模仿打法的網路只看過一般規則的局：WARLOCK（VOID 重複會長 Wound）、ALL-SPIN 的重複消行、DAMNATION 這些特殊規則下，
+  //   它的修正值（最多 ±k×clip＝600 分）會蓋過規則版「別重複同一種消行」的扣分（−300）→ 這些局不用模仿網路，回到規則版
+  if (LB_NN && LB_NN.style && o.rules && (o.rules.warlock || o.rules.allspin || o.rules.dupe || o.rules.noB2B || o.rules.pact) && !o._sw){
+    const nn = LB_NN; LB_NN = null; o._sw = true; try { return lbDecide(o); } finally { LB_NN = nn; o._sw = false; }
   }
   if (o.goal && !o._gw){                                             // 任務模式：暫時換成任務用權重
     const keep = {}; for (const k in LBW_G){ keep[k] = LBW[k]; LBW[k] = LBW_G[k]; }
