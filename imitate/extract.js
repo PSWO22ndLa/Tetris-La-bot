@@ -31,7 +31,7 @@ for (const fn of files){
     const hold = S.hold ? PC[S.hold] || null : null, q = S.bag.slice(0, 5).map(p => PC[p] || 'I');
     const alt = nohold ? null : (hold || q[0] || null);
     const pend = (S.impendingdamage || []).reduce((a, e) => a + (e && e.amt || 0), 0);
-    samples.push({ b: rows, t, alt, hold, q, b2b: (S.stats.btb || 0) - 1, combo: (S.stats.combo || 0) - 1, pend: Math.min(30, pend), cells: cells.map(([x, y]) => y * W + x).sort((a, b) => a - b), g: meta.length, ...(rules ? { rules } : {}) });
+    samples.push({ b: rows, t, alt, hold, q, b2b: (S.stats.btb || 0) - 1, combo: (S.stats.combo || 0) - 1, pend: Math.min(30, pend), atk: (S.stats.garbage && (S.stats.garbage.attack ?? S.stats.garbage.sent)) || 0, cells: cells.map(([x, y]) => y * W + x).sort((a, b) => a - b), g: meta.length, ...(rules ? { rules } : {}) });
   });
   const end = B.GetEndEventFrame();
   for (let f = 0; g.isPlaying() && f <= end + 1; f++) g.doFrame();
