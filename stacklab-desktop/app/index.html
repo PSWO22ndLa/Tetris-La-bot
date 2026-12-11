@@ -7944,14 +7944,16 @@ function lbMovesB(bb, type){
   if (!lbFitsB(bb, T[0], sx, 0)) return out;
   if (++LB_GEN >= 0xFFFFFFF0){ LB_SEEN.fill(0); LB_GEN = 1; }
   const g = LB_GEN; let qh = 0, qt = 0;
+  // 20G（FREEFALL、重力 ≥1G）：方塊一直貼在底上 → 每一步之後都掉到底，爬不過比自己高的地形、也鑽不進屋簷下；旋轉後被掉下去就不算 spin
+  const G20 = !!LB_R.g20, fl = (P, x, y) => { while (lbFitsB(bb, P, x, y + 1)) y++; return y; };
   // 狀態打包：((y+4)*32 + (x+4))*8 + rot*2 + 最後是否旋轉；佇列再 *8 + (kick+1)
   const push = (x, y, r, l, k) => { const s = (((y + 4) << 5) + x + 4) * 8 + r * 2 + l; if (LB_SEEN[s] === g) return; LB_SEEN[s] = g; LB_Q[qt++] = s * 8 + k + 1; };
-  push(sx, 0, 0, 0, -1);
+  push(sx, G20 ? fl(T[0], sx, 0) : 0, 0, 0, -1);
   while (qh < qt){
     const v = LB_Q[qh++], k = (v & 7) - 1, s = v >> 3, l = s & 1, r = (s >> 1) & 3, xy = s >> 3, x = (xy & 31) - 4, y = (xy >> 5) - 4, P = T[r];
-    if (lbFitsB(bb, P, x - 1, y)) push(x - 1, y, r, 0, -1);
-    if (lbFitsB(bb, P, x + 1, y)) push(x + 1, y, r, 0, -1);
-    if (lbFitsB(bb, P, x, y + 1)) push(x, y + 1, r, 0, -1);
+    if (lbFitsB(bb, P, x - 1, y)) push(x - 1, G20 ? fl(P, x - 1, y) : y, r, 0, -1);
+    if (lbFitsB(bb, P, x + 1, y)) push(x + 1, G20 ? fl(P, x + 1, y) : y, r, 0, -1);
+    if (!G20 && lbFitsB(bb, P, x, y + 1)) push(x, y + 1, r, 0, -1);
     else {
       const spin = l ? lbSpinB(bb, type, r, x, y, k) : 0;
       const c = P.cells.map(([cx, cy]) => (y + cy) * W + x + cx).sort((a, b) => a - b);
@@ -7961,7 +7963,7 @@ function lbMovesB(bb, type){
     if (type === 'O'){ if (LB_OSPIN && !l) push(x, y, (r + 1) & 3, 1, -1); continue; }   // Bleeding Hearts：O 原地「轉」一下也算旋轉（O-Spin）
     for (const d of LB_DIRS){
       const nr = (r + d) & 3, ks = lbKicks(type, r, nr), NP = T[nr];
-      for (let i = 0; i < ks.length; i++){ const dx = ks[i][0], dy = ks[i][1]; if (lbFitsB(bb, NP, x + dx, y + dy)){ push(x + dx, y + dy, nr, 1, d === 2 ? -1 : i); break; } }
+      for (let i = 0; i < ks.length; i++){ const dx = ks[i][0], dy = ks[i][1]; if (lbFitsB(bb, NP, x + dx, y + dy)){ const fy = G20 ? fl(NP, x + dx, y + dy) : y + dy; push(x + dx, fy, nr, fy === y + dy ? 1 : 0, d === 2 ? -1 : i); break; } }
     }
   }
   return out;
@@ -8779,7 +8781,7 @@ function lbDecide(o){
   botFill(o);
   if (!LB_BOOK && typeof lbBuildBook === 'function') lbBuildBook();
   lbTables();
-  const odd = LB_R.poly || LB_R.hpad || W !== 10;                     // 五連塊／矮盤面／寬度不是 10：開局庫、PC 找法都不適用
+  const odd = LB_R.poly || LB_R.hpad || W !== 10 || LB_R.g20;                     // 五連塊／矮盤面／寬度不是 10：開局庫、PC 找法都不適用
   if (o.goal && o.goal.id === 'h_ospin2x2' && o.ospin){ const hv = lbOHover(o); if (hv) return hv; }
   const pc = odd || LB_R.noHold ? null : o.goal ? (o.goal.id === 'a_color' ? lbPcMove(o, true) : null) : lbPcMove(o); if (pc) return pc;
   const bk = o.noBook || o.goal || odd || LB_R.noHold ? null : lbBookMove(o); if (bk) return bk;
@@ -9214,6 +9216,7 @@ function duoInit(){
   climb.duo.contGarb = !(hasMod('expert') || hasMod('tyrant'));
   botPoly(climb.duo, polyKindOf(climb.mods), () => floorOf(climb.alt).n);   // 官方：EXPERT（含逆位）garbageentry=instant，其他 continuous（一行一行長上來）
   botInit(climb.duo);
+  if (hasMod('freefall')) climb.duo.rules = { ...(climb.duo.rules || {}), g20: true };   // FREEFALL：隊友也是 20G
 }
 // 每幀：隊友放方塊、打攻擊（算一半）、收塔的垃圾；倒下時等你完成任務
 // 移動路徑（給畫面播放用，像 MochBot 那樣看得到方塊怎麼走）：先試「轉好 → 平移 → 硬降」，不行（塞洞、spin）再用 0-1 BFS 找最少操作的路徑
@@ -9221,8 +9224,9 @@ function lbPath(bd, m, dirsOnly){
   lbTables();
   const bb = lbToBits(bd), T = lbTables(m.type)[m.type], sx = lbSx(m.type);
   const drop = (r, x, y) => { while (lbFitsB(bb, T[r], x, y + 1)) y++; return y; };
-  // 快速路徑：出生點原地轉（含踢牆）→ 左右移 → 硬降
-  {
+  const G20 = !!LB_R.g20;
+  // 快速路徑：出生點原地轉（含踢牆）→ 左右移 → 硬降（20G 時方塊一出來就在底，不走這條）
+  if (!G20){
     const fr = [{ r: 0, x: sx, y: 0 }]; let r = 0, x = sx, y = 0, ok = true;
     const seq = m.rot === 0 ? [] : dirsOnly ? new Array((4 - m.rot) & 3).fill(3) : m.rot === 1 ? [1] : m.rot === 3 ? [3] : [2];
     for (const d of seq){ const nr = (r + d) & 3, ks = lbKicks(m.type, r, nr); let moved = false;
@@ -9232,8 +9236,9 @@ function lbPath(bd, m, dirsOnly){
     if (ok && !m.spin && drop(r, x, y) === m.y){ fr.push({ r, x, y: m.y, hard: true }); return fr; }
   }
   // 一般情況：0-1 BFS（往下走不算操作），找到目標鎖定位置（spin 要求最後一步是旋轉）
-  const key = (x, y, r, l) => ((((y + 4) << 5) + x + 4) * 4 + r) * 2 + l, prev = new Map(), dq = [[sx, 0, 0, 0]];
-  prev.set(key(sx, 0, 0, 0), null);
+  const y0 = G20 ? drop(0, sx, 0) : 0;
+  const key = (x, y, r, l) => ((((y + 4) << 5) + x + 4) * 4 + r) * 2 + l, prev = new Map(), dq = [[sx, y0, 0, 0]];
+  prev.set(key(sx, y0, 0, 0), null);
   const goalL = m.spin ? 1 : -1;
   while (dq.length){
     const [x, y, r, l] = dq.shift(), k = key(x, y, r, l), P = T[r];
@@ -9243,18 +9248,18 @@ function lbPath(bd, m, dirsOnly){
       return fr.reverse();
     }
     const go = (nx, ny, nr, nl, front) => { const kk = key(nx, ny, nr, nl); if (prev.has(kk)) return; prev.set(kk, k); front ? dq.unshift([nx, ny, nr, nl]) : dq.push([nx, ny, nr, nl]); };
-    if (lbFitsB(bb, P, x, y + 1)) go(x, y + 1, r, 0, true);
-    if (lbFitsB(bb, P, x - 1, y)) go(x - 1, y, r, 0, false);
-    if (lbFitsB(bb, P, x + 1, y)) go(x + 1, y, r, 0, false);
+    if (!G20 && lbFitsB(bb, P, x, y + 1)) go(x, y + 1, r, 0, true);
+    if (lbFitsB(bb, P, x - 1, y)) go(x - 1, G20 ? drop(r, x - 1, y) : y, r, 0, false);
+    if (lbFitsB(bb, P, x + 1, y)) go(x + 1, G20 ? drop(r, x + 1, y) : y, r, 0, false);
     if (m.type === 'O' && m.spin && !l) go(x, y, (r + 1) & 3, 1, false);
     if (m.type !== 'O') for (const d of (dirsOnly || [1, 3, 2])){ const nr = (r + d) & 3, ks = lbKicks(m.type, r, nr);
-      for (const [dx, dy] of ks) if (lbFitsB(bb, T[nr], x + dx, y + dy)){ go(x + dx, y + dy, nr, 1, false); break; } }
+      for (const [dx, dy] of ks) if (lbFitsB(bb, T[nr], x + dx, y + dy)){ const fy = G20 ? drop(nr, x + dx, y + dy) : y + dy; go(x + dx, fy, nr, fy === y + dy ? 1 : 0, false); break; } }
   }
   return [{ r: m.rot, x: m.x, y: m.y, hard: true }];               // 找不到（理論上不會）就直接出現在落點
 }
 // 把路徑排成時間軸：每個操作一格，連續往下走是軟降（比較快），最後一段直直落到底就是硬降（一瞬間）
 function lbAnim(o, d){
-  if (!o.polyKind) return lbAnim0(o, d);
+  if (!o.polyKind && !(o.rules && o.rules.g20)) return lbAnim0(o, d);   // 20G 的路徑也要帶規則（每一步掉到底）
   const R0 = LB_R; LB_R = { ...R0, ...(o.rules || {}) }; try { return lbAnim0(o, d); } finally { LB_R = R0; }
 }
 function lbAnim0(o, d){
@@ -17973,7 +17978,7 @@ function demoSet(f, off, type){                                       // 把方�
 function demoRules(types){
   const C = climb || {};                                              // 選單／PAINT 裡的 demo 沒有 climb（手機回報 null.custom）
   const sx = {}; for (const t of types) if (t) sx[t] = (W === 10 && PIECE_ORDER.includes(t)) ? (t === 'O' ? 4 : 3) : Math.floor((W - (SHAPES[t].s || (t === 'I' ? 4 : t === 'O' ? 2 : 3))) / 2);
-  return { noHold: hasMod('nohold') || hasMod('ascetic') || !!(C.custom && !C.custom.holdq), hpad: Math.max(0, BOT_H - Math.min(H, VISIBLE)) + (climb ? demoStuck() : 0),
+  return { g20: (C.gravity || 0) >= 1, noHold: hasMod('nohold') || hasMod('ascetic') || !!(C.custom && !C.custom.holdq), hpad: Math.max(0, BOT_H - Math.min(H, VISIBLE)) + (climb ? demoStuck() : 0),
     allspin: isAllSpin(), dupe: !!(climb && chalOn() && sunHas('as')), voidPlain: hasMod('warlock'), warlock: hasMod('warlock'), pact: hasMod('warlock') && isFs('warlock'), la: C.lastAction || null, ls: C.lastSpinType || null, noB2B: hasMod('damnation'), poly: types.some(t => t && !PIECE_ORDER.includes(t)), sx };
 }
 // 盤面上有垃圾（在挖）時，bot 的速度比設定的 PPS 快 0.5～1
@@ -18318,7 +18323,7 @@ function qplSpecNew(p){
   botInit(o); o.noise = .2; QPL.spec = o; o.garbT = 2500 + Math.random() * 3000;
   // 他開的 mod 也照著跑：NO HOLD 不能 hold、ALL-SPIN 用全旋規則；垃圾量另外在波次裡算（EXPERT、VOLATILE）；INVISIBLE 畫面上看不到放好的方塊
   { const M = new Set(p.mods || []); o.mods = M;
-    o.rules = { ...(o.rules || {}), noHold: M.has('nohold') || M.has('ascetic'), allspin: M.has('allspin') || M.has('warlock'), voidPlain: M.has('warlock'), warlock: M.has('warlock'), pact: M.has('warlock') && M.has('fs_warlock'), noB2B: M.has('damnation') };
+    o.rules = { ...(o.rules || {}), g20: M.has('freefall'), noHold: M.has('nohold') || M.has('ascetic'), allspin: M.has('allspin') || M.has('warlock'), voidPlain: M.has('warlock'), warlock: M.has('warlock'), pact: M.has('warlock') && M.has('fs_warlock'), noB2B: M.has('damnation') };
     if (o.rules.noHold) o.hold = null;
     o.garbRow = specGarbRow;                                               // 垃圾行照你自己的規則生（換洞機率、2 格洞、6–7 洞、雙洞…）
     o.contGarb = !(M.has('expert') || M.has('tyrant')); o.rising = [];      // 官方：EXPERT（含逆位）garbageentry=instant，其他 continuous
