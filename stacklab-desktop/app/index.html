@@ -15993,7 +15993,7 @@ function tyrantFloorFreq(){ return isFs('tyrant') ? Math.min(2, 1 + (climb.fT ||
    頂樓（官方 F10，1650m 起）照高度：0–850m 22 波／分、每波 2.8；850–1350m 23／3.1；1350–2350m 34／3.5；2350–3350m 39／4.1；
      3350–4350m 47／4.7；再往上 48／5.1（約 250 行／分封頂）。頂樓的數字已經含時間，不再乘 climb.target。
    Volatile（2 局）：F1–F5 波數約 0.65 倍、F6 起跟無 mod 差不多；每波在 climbReceive 加倍（平均 4–5、F3 起會有 8–12 的大波＝驚嘆號）。
-   THE TYRANT（Expert 逆位，2 局）：各層差不多，每分鐘 11–14 波、每波平均 4–5、最多 7。
+   THE TYRANT（Expert 逆位，3 局）：各層差不多，每分鐘 11–14 波、每波平均約 4.4（3、4 行最多，幾乎沒有 1–2 行）、最多 7。
    官方每一波都是一整塊（impendingdamage 一筆最多到 12 行），不拆成 ≤4 的小段。 */
 const GARB_WPM = [0, 5, 12, 9, 10, 10, 10, 14, 18, 17];                 // F1–F9 每分鐘幾波（開局初期）
 const GARB_TOP = [[0, 22, 2.8], [850, 23, 3.1], [1350, 34, 3.5], [2350, 39, 4.1], [3350, 47, 4.7], [4350, 48, 5.1]];   // 頂樓：[超過頂樓起點幾 m, 波／分, 每波平均]
@@ -16015,6 +16015,8 @@ function rollInterval(f, alt, tgt, M){                                // alt／t
 const GARB_LO = [[1, .40], [2, .17], [3, .11], [4, .28], [5, .03], [6, .007], [7, .003]], GARB_HI = [[3, .08], [4, .27], [5, .30], [6, .23], [7, .12]];
 const garbMean = d => d.reduce((a, [v, p]) => a + v * p, 0), GM_LO = garbMean(GARB_LO), GM_HI = garbMean(GARB_HI);
 // Volatile：官方 2 局 163 波，加倍前 1 行 52%、2 行 20%、3 行 8%、4 行 15%、5–7 很少 → 加倍後 2／4／6／8…，≥8 約兩成
+// THE TYRANT：官方 3 局 186 波，幾乎沒有 1–2 行：3 行 26%、4 行 38%、5 行 11%、6 行 9%、7 行 14%（平均約 4.4）
+const GARB_TY = [[1, .016], [2, .011], [3, .26], [4, .38], [5, .11], [6, .086], [7, .137]];
 const GARB_VOL = [[1, .52], [2, .20], [3, .08], [4, .15], [5, .03], [6, .01], [7, .01]], GM_VOL = garbMean(GARB_VOL);
 function garbPick(mean, LO = GARB_LO){
   const lo = LO === GARB_LO ? GM_LO : garbMean(LO), a = Math.max(0, Math.min(1, (mean - lo) / (GM_HI - lo))), D = Math.random() < a ? GARB_HI : LO;
@@ -16022,7 +16024,7 @@ function garbPick(mean, LO = GARB_LO){
 }
 function rollAttack(f, alt, M){
   const has = k => M ? M.has(k) : hasMod(k);
-  if (has('tyrant')) return garbPick(4.6);
+  if (has('tyrant')) return garbPick(garbMean(GARB_TY), GARB_TY);
   if (has('volatile')) return garbPick(isTopF(f) ? garbTop(alt).mean * GM_VOL / GM_LO : GM_VOL, GARB_VOL);   // 之後在 climbReceive 加倍
   return garbPick(isTopF(f) ? garbTop(alt).mean : GM_LO);
 }
