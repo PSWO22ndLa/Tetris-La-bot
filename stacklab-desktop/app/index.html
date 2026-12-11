@@ -5565,7 +5565,16 @@ function audioCtx(){
   return SND.ac;
 }
 // 依序找第一個存在的名稱；名稱不是官方清單（⚠️），找不到就安靜
+// 回放音效：錄的時候把實際播出去的音效（名字、音量、音高）記下來，跟著下一張快照存（f.sx）；播回放時照幀放回來（官方回放有音效）
+let RP_SFXBUF = [], RP_PLAYSFX = false;
+function rpSfxRec(name, vol, semis){ if (RP_PLAYSFX || RP_OPENING || !RP_REC || RP_REC.done || !climb || climb.rp) return; if (RP_SFXBUF.length < 40) RP_SFXBUF.push(semis ? [name, +vol.toFixed(2), semis] : vol !== 1 ? [name, +vol.toFixed(2)] : [name]); }
+function rpSfxPlay(list){
+  if (!list || opt('oNoSound')) return; RP_PLAYSFX = true;
+  try { for (const [n, v = 1, p = 0] of list){ if (typeof n !== 'string') continue; if (n.startsWith('@')){ sfxEv(n.slice(1), n.slice(1)); continue; } p ? sfxPitch(n, v, p) : sfx(n, v); } } finally { RP_PLAYSFX = false; }
+}
 function sfx(...names){
+  { const v = typeof names[names.length - 1] === 'number' ? names[names.length - 1] : 1, cs = names.filter(n => typeof n === 'string');   // 錄回放：音效包還沒載好也照記（播的時候再找）
+    const nm = (SND.sprites && cs.find(n => SND.sprites[n])) || cs[0]; if (nm) rpSfxRec(nm, v, 0); }
   if (!SND.sheet || !SND.sprites) return null;
   let vol = 1;
   if (typeof names[names.length - 1] === 'number') vol = names.pop();
@@ -5664,6 +5673,7 @@ const EV_SOUNDS = () => [...Object.keys(ASSET_URI).filter(k => /^events\/.+\.ogg
 // 有自訂就用自訂（'-' = 靜音），沒有就照預設候選名稱
 // 有音高的音效（ZC 的 SFX.play(name, vol, pos, Tone(n))：n 個半音）
 function sfxPitch(name, vol = 1, semis = 0){
+  rpSfxRec(name, vol, semis);
   if (!SND.sheet || !SND.sprites || !SND.sprites[name]) return null;
   const ac = audioCtx(); if (!ac || ac.state !== 'running') return null;
   const [off, dur] = SND.sprites[name], src = ac.createBufferSource(), g = ac.createGain();
@@ -5675,7 +5685,7 @@ let ELIM = { n: 0, t: 0 };
 function elimSfx(){ const now = performance.now(); if (now - ELIM.t > 1e4) ELIM.n = 0; ELIM.n++; ELIM.t = now;
   const m = sfxMap()['ko']; if (m === '-' || opt('oNoSound')) return; sfxPitch(m || 'elim', 1, Math.min(12, ELIM.n - 1)); }
 function sfxEv(id, ...names){
-  if (opt('oNoSound') || RP_OPENING || (climb && climb.rp)) return null;   // 回放沒有聲音
+  if (opt('oNoSound') || RP_OPENING || (climb && climb.rp && !RP_PLAYSFX)) return null;   // 回放：只放錄下來的音效（rpSfxPlay），遊戲本身不出聲
   if (!opt('oHearAtk') && ATK_SFX.has(id)) return null;
   if (!opt('oHearClimb') && CLIMB_SFX.has(id)) return null;
   const m = sfxMap()[id], p = +sfxPitchMap()[id] || 0;
@@ -11519,9 +11529,9 @@ function dcdAfterRotate(){
    畫面上照官方 replaytag：queue.png (2,294,396,77)，貼在盤面右上（往下半格）。 */
 var RP_REC = null, RP_LAST = null, RP_OPENING = false;   // var：sfxEv 在這行執行前就可能被呼叫
 const RP_OBJ = ['tc', 'lc', 'ha', 'sj', 'av'];
-const RP_KEYS = ['snowLines', 'snowN', 'elapsed', 'lines', 'pieces', 'score', 'sent', 'recv', 'garbCleared', 'alt', 'csp', 'blvl', 'blLines', 'inputs', 'zenLv', 'zenProg', 'fire', 'cstreak', 'acs', 'kos', 'gravity', 'bonusRem', 'hyper'];
+const RP_KEYS = ['lockUntil', 'prog', 'snowLines', 'snowN', 'elapsed', 'lines', 'pieces', 'score', 'sent', 'recv', 'garbCleared', 'alt', 'csp', 'blvl', 'blLines', 'inputs', 'zenLv', 'zenProg', 'fire', 'cstreak', 'acs', 'kos', 'gravity', 'bonusRem', 'hyper'];
 function rpBegin(kind, opts){
-  if (RP_OPENING) return;
+  if (RP_OPENING) return; RP_SFXBUF = [];
   const L = RP_LAST;                                                        // TL 下一回合（keepScore）：接在同一份回放後面，整場一份
   if (kind === 'league' && opts && opts.keepScore && L && L.kind === 'league' && L.frames.length && !L.saved){
     if (RP_SAVE_T) { clearTimeout(RP_SAVE_T); RP_SAVE_T = 0; }
@@ -11538,7 +11548,7 @@ function rpSnap(){
     m: clearMsg ? { lines: clearMsg.lines, age: now - clearMsg.t, dupe: clearMsg.dupe, keep: clearMsg.keep } : null,
     pd: (climb.pending || []).map(e => [e.lines, now - e.t]), sh: SHOUT_L.map(e => [e.k, e.txt, now - e.t]),
     ...(climb.snow ? { sw: W, shh: H, sv: climb.vis } : {}),             // 雪球：盤面會長大，每幀記尺寸（h 已經是 HOLD，不能用）
-    ob: ob ? (last && last.ob && last.ob.length === ob.length && last.ob.every((v, i) => v === ob[i]) ? last.ob : ob.slice()) : null });
+    ob: ob ? (last && last.ob && last.ob.length === ob.length && last.ob.every((v, i) => v === ob[i]) ? last.ob : ob.slice()) : null, ...(RP_SFXBUF.length ? { sx: RP_SFXBUF.splice(0) } : {}) });
 }
 function rpRecTick(dt){
   const R = RP_REC; if (!R || R.done || !climb || climb.rp || climb.cd) return;
@@ -11662,6 +11672,7 @@ function tioBuild(js){
     eq: cap(/!([\w$]+)\.strictShallowEqual\(/),                                                  // fast-equals
     fac: cap(/([\w$]+)=function\(e,t=\{\}\)\{const n=\{W:10,H:20/),                              // 建一局遊戲
     rep: cap(/class ([\w$]+)\{static SLOWEST_PROVISION_SPEED/),                                   // 回放資料
+    sfx: cap(/\.sfx=new ([\w$]+)\(n\)/),                                                 // 音效（headless 也會呼叫 Play，只是馬上 return）
     con: cap(/const ([\w$]+)=\{minotypes:\["z","l","o","s","i","j","t"\]/)            // 方塊形狀等常數
   };
   // 引擎碰到的其他外部名字（畫面、聲音、網路…headless 不會真的用到）一律給一個什麼都吞的假物件；引擎寫的全域變數關在 own 裡，不會弄髒本站的 window
@@ -11679,9 +11690,9 @@ function tioBuild(js){
     `function ${N.clone}(e){return void 0===e?e:JSON.parse(JSON.stringify(e))}function ${N.srv}(){return!1}function ${N.cli}(e){}function ${N.onsrv}(e){}` +
     `const ${N.set}=__X.set,${N.eq}={strictShallowEqual:__X.eq};`;
   const X = { set: new Proxy({}, { get(o, k){ return o[k] || (o[k] = {}); } }), eq };
-  const run = new Function('__S', '__X', `with(__S){${pre}{${src}\n__X.fac=${N.fac};__X.rep=${N.rep};__X.defs=${N.con}.tetrominoes;}}`);
+  const run = new Function('__S', '__X', `with(__S){${pre}{${src}\n__X.fac=${N.fac};__X.rep=${N.rep};__X.defs=${N.con}.tetrominoes;__X.sfx=${N.sfx};}}`);
   run(scope, X);
-  return { fac: X.fac, rep: X.rep, defs: X.defs };
+  return { fac: X.fac, rep: X.rep, defs: X.defs, sfx: X.sfx };
 }
 // 跑完一局，轉成本站回放（R）的格式。只做 QUICK PLAY（gamemode zenith／zenithex）
 const TIO_PC = { i: 'I', j: 'J', l: 'L', o: 'O', s: 'S', t: 'T', z: 'Z', i5: 'I5' };
@@ -11695,7 +11706,18 @@ function tioSimulate(eng, file, onProg){
   g.setGame(Rp.FormatOptions(file.gamemode, B.options, (file.users && file.users[0] && file.users[0].username) || '')); g.setHeadless(true); g.startGame();
   const S = g.state, end = B.GetEndEventFrame(), W = S.setoptions.boardwidth || 10, Hh = S.setoptions.boardheight + S.setoptions.boardbuffer;
   const frames = [];
-  let lastG = null, pp = -1;
+  let lastG = null, pp = -1, sxb = [];
+  const SP = eng.sfx && eng.sfx.prototype, play0 = SP && SP.Play;
+  if (SP) SP.Play = function(e, t = 1, n = 1, s = 1){ if (typeof e === 'string' && sxb.length < 40) sxb.push(s !== 1 ? [e, 1, Math.round(12 * Math.log2(s))] : [e]); };
+  let prv = { p: 0, l: 0, rc: 0, ac: 0, sp: 0, q: 0 };
+  const spins = c => ['tspinsingles', 'tspindoubles', 'tspintriples', 'tspinquads', 'minitspinsingles', 'minitspindoubles', 'minitspintriples', 'minitspinquads'].reduce((a, k) => a + (c[k] || 0), 0);
+  const synth = () => { const st = S.stats, c = st.clears || {}, cur = { p: st.piecesplaced, l: st.lines, rc: st.garbage.received, ac: c.allclear || 0, sp: spins(c), q: c.quads || 0 };
+    if (cur.p > prv.p){ const dl = cur.l - prv.l;
+      if (cur.ac > prv.ac) sxb.push(['allclear']);
+      else if (dl > 0){ const hard = cur.sp > prv.sp || cur.q > prv.q; sxb.push([hard && (st.btb || 0) > 1 ? 'clearbtb' : cur.sp > prv.sp ? 'clearspin' : cur.q > prv.q ? 'clearquad' : 'clearline']); }
+      else sxb.push(['harddrop']); }
+    if (cur.rc > prv.rc){ const d = cur.rc - prv.rc; sxb.push([d >= 8 ? 'damage_large' : d >= 4 ? 'damage_medium' : 'damage_small']); }
+    prv = cur; };
   const snap = f => {
     const bd = S.board, gg = new Uint8Array(W * Hh);
     for (let y = 0; y < Hh && y < bd.length; y++) for (let x = 0; x < W; x++){ const c = bd[y][x]; if (c) gg[y * W + x] = TIO_CELL[c] || 8; }
@@ -11708,19 +11730,19 @@ function tioSimulate(eng, file, onProg){
       if (def){ const m = def.matrix, cells = m.data[fa.r].map(([cx, cy]) => [fa.x + cx - m.dx, Math.ceil(fa.y + cy - m.dy)]);
         a = [TIO_PC[fa.type], fa.r, cells]; }
     }
-    frames.push({ t: f * 1000 / 60, g: lastG, a, h: S.hold ? TIO_PC[S.hold] || null : null, hu: !!S.holdlocked, q: S.bag.slice(0, 5).map(p => TIO_PC[p] || 'I'),
+    frames.push({ ...(sxb.length ? { sx: sxb.splice(0) } : {}), t: f * 1000 / 60, g: lastG, a, h: S.hold ? TIO_PC[S.hold] || null : null, hu: !!S.holdlocked, q: S.bag.slice(0, 5).map(p => TIO_PC[p] || 'I'),
       c: (st.combo || 0) - 1, b: (st.btb || 0) - 1,
       st: { elapsed: f * 1000 / 60, lines: st.lines, pieces: st.piecesplaced, inputs: st.inputs, score: st.score, sent: st.garbage.sent, recv: st.garbage.received, garbCleared: st.garbage.cleared,
         alt: z.altitude || 0, csp: Math.max(1, Math.floor(z.rank || 1)), prog: ((z.rank || 1) % 1) * 4 * Math.max(1, Math.floor(z.rank || 1)), fire: S.fire || 0, cstreak: S.cancelstreak || 0 },
       m: null, pd: (S.impendingdamage || []).filter(e => e.amt).map(e => [e.amt, 1000]), sh: [] });
   };
   for (let f = 0; g.isPlaying() && f <= end + 1; f++){
-    g.doFrame();
+    g.doFrame(); synth();
     const p = S.stats.piecesplaced;
     if (f % 2 === 0 || p !== pp){ snap(f); pp = p; }
     if (onProg && f % 600 === 0) onProg(f / Math.max(1, end));
   }
-  snap(end);
+  snap(end); if (SP) SP.Play = play0;
   return { frames, opts: S.setoptions, stats: S.stats };
 }
 
@@ -11777,9 +11799,20 @@ function rpTick(dt){
       if (m === 'loop'){ if (!P.loopT) P.loopT = performance.now(); else if (performance.now() - P.loopT > 500){ P.loopT = 0; P.t = F[0].t; P.i = 0; } }
       else if (m === 'stop') P.playing = false;
       else if (!P.ended){ P.ended = true; P.playing = false; setTimeout(() => { if (climb && climb.rp === P && P.ended) rpExit(); }, 1500); } } }
-  if (F[P.i].t > P.t) P.i = 0;                                              // 往回拖
-  while (P.i + 1 < F.length && F[P.i + 1].t <= P.t) P.i++;
-  rpApply(F[P.i]); rpBarSync(); if (P.R.kind === 'qp') rpFloorFx(P);
+  if (F[P.i].t > P.t){ P.i = 0; P.seeked = true; }                                              // 往回拖
+  const i0 = P.i; while (P.i + 1 < F.length && F[P.i + 1].t <= P.t) P.i++;
+  if (P.playing && !P.seeked && P.i > i0){ const L = []; for (let k = i0 + 1; k <= P.i && L.length < 8; k++) if (F[k].sx) for (const x of F[k].sx) if (L.length < 8) L.push(x); if (L.length) rpSfxPlay(L); }
+  rpApply(F[P.i]); rpBarSync(); if (P.R.kind === 'qp'){ rpCspFx(P, (F[P.i].st || {}).lockUntil != null); rpFloorFx(P); } else P.seeked = false;
+}
+// 回放裡爬速升降：翅膀亮起來（官方升速後鎖住一段時間，速度條變白、翅膀全亮再慢慢暗下去）＋升／降速音；本站錄的回放有存 lockUntil，官方檔沒有 → 升速時自己補 3 秒
+function rpCspFx(P, recLock){
+  const c = climb.csp || 1;
+  if (P.csp == null || P.seeked){ P.csp = c; P.lockT = -1e9; if (!recLock) climb.lockUntil = -1e9; return; }
+  if (c > P.csp && P.playing){ if (!recLock) P.lockT = climb.elapsed + 3000;
+    RP_PLAYSFX = true; try { sfxEv('upspeed', 'zenith_upspeed_' + speedNote(), .4 + .6 * Math.min(1, bgmVol())); } finally { RP_PLAYSFX = false; } }
+  else if (c < P.csp && P.playing){ RP_PLAYSFX = true; try { sfxEv('downspeed', 'zenith_downspeed_' + speedNote(), .4 + .6 * Math.min(1, bgmVol())); } finally { RP_PLAYSFX = false; } }
+  P.csp = c; if (!recLock) climb.lockUntil = P.lockT || -1e9;
+  climb.pauseLeft = Math.max(0, (climb.lockUntil || 0) - (climb.elapsed || 0));
 }
 // 回放裡換樓層：跟實際打的時候一樣換音樂、跳樓層字、放升樓音（往前正常播放才跳字和放音；拖進度條只換音樂）
 function rpFloorFx(P){
@@ -11790,8 +11823,8 @@ function rpFloorFx(P){
   P.fl = n; P.seeked = false;
   if (!climb.hyper) zmFloor(n);
   if (live){ const f = FLOORS[n - 1]; climb.floorToast = { n, name: f.name, t: performance.now() };
-    if (up){ if (n > 1) opBoardFxC('spike_flair'); sfxEv('floor', 'zenith_levelup_' + ([...climb.mods].some(id => MODS.find(m => m.id === id)?.rev) && n === 7 ? 'g' : ZENITH_NOTES[Math.max(0, zFl(n) - 2)]), 'levelup'); }
-    else sfxEv('warn', 'warning'); }
+    if (up){ if (n > 1) opBoardFxC('spike_flair'); RP_PLAYSFX = true; try { sfxEv('floor', 'zenith_levelup_' + ([...climb.mods].some(id => MODS.find(m => m.id === id)?.rev) && n === 7 ? 'g' : ZENITH_NOTES[Math.max(0, zFl(n) - 2)]), 'levelup'); } finally { RP_PLAYSFX = false; } }
+    else { RP_PLAYSFX = true; try { sfxEv('warn', 'warning'); } finally { RP_PLAYSFX = false; } } }
 }
 function rpOpen(R0, back){
   const R = R0 || RP_LAST; if (!R){ say('NO REPLAY YET — FINISH A GAME FIRST'); return false; }
