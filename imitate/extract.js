@@ -16,6 +16,9 @@ for (const fn of files){
   const g = new eng.fac('replay', { replay: B });
   g.setGame(Rp.FormatOptions(J.gamemode, B.options, '')); g.setHeadless(true); g.startGame();
   const S = g.state, H = S.board.length, nohold = !!(S.setoptions.zenith_mods || []).includes('nohold');
+  // 這局的規則（給 La bot 列選項用）：All-Spin、Warlock（allspin_reversed）、FREEFALL（gravity_reversed＝20G）、No Hold
+  const MD = S.setoptions.zenith_mods || [], R0 = {}; if (MD.includes('allspin')) R0.allspin = true; if (MD.includes('allspin_reversed')){ R0.allspin = true; R0.warlock = true; R0.voidPlain = true; }
+  if (MD.includes('gravity_reversed')) R0.g20 = true; if (nohold) R0.noHold = true; const rules = Object.keys(R0).length ? R0 : null;
   let n0 = samples.length, skip = 0;
   g.on('lock', piece => {
     const t = PC[piece.type]; if (!t){ skip++; return; }                         // 五連塊等不收
@@ -28,7 +31,7 @@ for (const fn of files){
     const hold = S.hold ? PC[S.hold] || null : null, q = S.bag.slice(0, 5).map(p => PC[p] || 'I');
     const alt = nohold ? null : (hold || q[0] || null);
     const pend = (S.impendingdamage || []).reduce((a, e) => a + (e && e.amt || 0), 0);
-    samples.push({ b: rows, t, alt, hold, q, b2b: (S.stats.btb || 0) - 1, combo: (S.stats.combo || 0) - 1, pend: Math.min(30, pend), cells: cells.map(([x, y]) => y * W + x).sort((a, b) => a - b), g: meta.length });
+    samples.push({ b: rows, t, alt, hold, q, b2b: (S.stats.btb || 0) - 1, combo: (S.stats.combo || 0) - 1, pend: Math.min(30, pend), cells: cells.map(([x, y]) => y * W + x).sort((a, b) => a - b), g: meta.length, ...(rules ? { rules } : {}) });
   });
   const end = B.GetEndEventFrame();
   for (let f = 0; g.isPlaying() && f <= end + 1; f++) g.doFrame();

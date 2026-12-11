@@ -23,7 +23,7 @@ for (const f of files){
     tot++;
     const bd = new Uint8Array(W * BH); for (let y = 0; y < BH; y++) for (let x = 0; x < W; x++) if (s.b[y] >> x & 1) bd[y * W + x] = 8;
     const q = [s.t, ...(s.hold ? s.q : [s.alt, ...s.q.slice(1)])].filter(Boolean);
-    const kids = C.lbDecide({ bd, hold: s.hold && s.alt ? s.alt : null, q: q.slice(0, 6), bag: [], b2b: s.b2b, combo: s.combo, noBook: true, pend: s.pend, rules: opt.g20 === '1' ? { g20: true } : null, rootList: true });
+    const kids = C.lbDecide({ bd, hold: s.hold && s.alt ? s.alt : null, q: q.slice(0, 6), bag: [], b2b: s.b2b, combo: s.combo, noBook: true, pend: s.pend, rules: s.rules || (opt.g20 === '1' ? { g20: true } : null), rootList: true });
     if (!Array.isArray(kids) || kids.length < 2){ miss++; continue; }
     // 本人的結果：放進格子、消行，HOLD 是 s.hold
     const eb = bd.slice(); for (const k of s.cells) eb[k] = VAL[s.t];
