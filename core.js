@@ -235,10 +235,10 @@ function lbNNv2(f, b, hold){
   return a[0] * (N.ys || 1) + (N.ym || 0);
 }
 function LB_NN_LEAF(b, st, hold){
-  if (LB_NN.dist){ const base = lbEvalB(b) + (LBW.chain || 0) * Math.max(0, st.b2b - 3), r = lbNNv2(lbFeatB(b, st), b, hold), c = LB_NN.clip || 60; return base + (LB_NN.k ?? 1) * Math.max(-c, Math.min(c, r)); }   // v3 蒸餾（殘差）：規則版評分＋網路學到的「再往後搜會多／少幾分」；沒看過的爛盤面網路不準 → 夾住，規則版兜底   // v3 蒸餾網路：直接估「從這盤面再搜一次會拿幾分」（跟 acc＋lbEvalB 同單位）
+  if (LB_NN.dist){ const base = lbEvalB(b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LBW.relAt || 1e9) - 3), r = lbNNv2(lbFeatB(b, st), b, hold), c = LB_NN.clip || 60; return base + (LB_NN.k ?? 1) * Math.max(-c, Math.min(c, r)); }   // v3 蒸餾（殘差）：規則版評分＋網路學到的「再往後搜會多／少幾分」；沒看過的爛盤面網路不準 → 夾住，規則版兜底   // v3 蒸餾網路：直接估「從這盤面再搜一次會拿幾分」（跟 acc＋lbEvalB 同單位）
   const f = lbFeatB(b, st), v = (LB_NN.v === 2 ? lbNNv2(f, b, hold) : lbNNv(f)) * LBW.atk;
   if (LB_NN.pure) return v;
-  return lbEvalB(b) + (LBW.chain || 0) * Math.max(0, st.b2b - 3) + (LB_NN.mix || 1) * v;
+  return lbEvalB(b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LBW.relAt || 1e9) - 3) + (LB_NN.mix || 1) * v;
 }
 function lbSetupAnchor(b, prefer){
   if (!LB_SETUPS || !LB_SETUPS.length) return null;
@@ -728,7 +728,7 @@ function lbDecide(o){
           const plain = r.n > 0 && r.n < 4 && !m.spin;                 // 普通消行（會斷 B2B）
           let b2bK = 1;                                               // 疊太高時 B2B 讓位給地形（保命優先）：b2bSafe 高度以上線性降到 0
           if (LBW.b2bSafe){ let t = 0; while (t < BOT_H && !s.bd[t]) t++; b2bK = Math.max(0, Math.min(1, 1 - (BOT_H - t + (LB_R.hpad || 0) + Math.max(0, (LB_R.pend || 0) - atk) - LBW.b2bSafe) / 6)); }   // pend 先扣掉這一手的攻擊（會先抵銷排隊垃圾）：不然 F10 一直有大垃圾在排，B2B 權重永遠被壓成 0
-          let rew = LB_NN && LB_NN.pure && !G ? LBW.atk * atk + (r.pc ? LBW.pc : 0) : LBW.atk * atk - (plain && !r.pc ? LBW.burn * r.n * b2bK : 0) - (brokeB2B ? (LBW.b2b + (LBW.b2bLv || 0) * s.st.b2b) * b2bK : 0) + (r.pc ? LBW.pc : 0) + (spA === 2 && r.n ? LBW.tspin : 0);
+          let rew = LB_NN && LB_NN.pure && !G ? LBW.atk * atk + (r.pc ? LBW.pc : 0) : LBW.atk * atk - (plain && !r.pc ? LBW.burn * r.n * b2bK : 0) - (brokeB2B ? (LBW.b2b + (LBW.b2bLv || 0) * Math.min(s.st.b2b, LBW.relAt || 1e9)) * b2bK : 0) + (r.pc ? LBW.pc : 0) + (spA === 2 && r.n ? LBW.tspin : 0);
           if (m.spin === 2 && !r.n && !LB_R.allspin) rew -= 1;         // 白轉（ALL-SPIN 的 Spin-Zero 可以拿來隔開重複動作，不扣）
           if (!r.n && LBW.newHole){                                   // 新蓋出洞（之後只能單消慢慢挖、斷 B2B）：重罰；但 T-Spin 的屋簷（蓋完有 TSD／TST 洞）不算
             const h0 = lbHolesB(s.bd), h1 = lbHolesB(r.b);
@@ -770,7 +770,7 @@ function lbDecide(o){
           const old = seen.get(key);
           if (old){ if (acc > old.acc){ old.score += acc - old.acc; old.acc = acc; old.st = st; old.first = s.first || { m, held: op.held, atk }; } continue; }
           const child = { bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type };
-          child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, st.b2b - 3)) + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
+          child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LBW.relAt || 1e9) - 3)) + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
           seen.set(key, child); next.push(child);
         }
       }
@@ -804,4 +804,4 @@ function lbPlace(bd, m){
   return { b, n, pc: n > 0 && !b.some(v => v) };
 }
 module.exports = { init(d){ ({ W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK } = d); },
-  lbDecide, lbPlace, lbAttack, lbToBits, lbFeatB, lbMovesB, lbTables, setNN(n){ LB_NN = n; }, setR(r){ LB_R = r; }, setQX(v){ LB_QX = v; }, get lastV(){ return LB_LAST_V; }, evalBase(b, st){ return lbEvalB(b) + (LBW.chain || 0) * Math.max(0, st.b2b - 3); }, get LBW(){ return LBW; } };
+  lbDecide, lbPlace, lbAttack, lbToBits, lbFeatB, lbMovesB, lbTables, setNN(n){ LB_NN = n; }, setR(r){ LB_R = r; }, setQX(v){ LB_QX = v; }, get lastV(){ return LB_LAST_V; }, evalBase(b, st){ return lbEvalB(b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LBW.relAt || 1e9) - 3); }, get LBW(){ return LBW; } };

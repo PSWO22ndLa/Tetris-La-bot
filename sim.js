@@ -55,8 +55,8 @@ for (let g = 0; g < games; g++){
   if (!DIST) for (let i = 0; i < keep; i++){ feats.push(recF[i]); targets.push(tg[i]); }
   // v3.1 保命：這局最後頂死 → 死前 DW 手內的盤面目標往下扣（越接近死越多），讓網路學會快頂時別硬撐 B2B
   if (DIST && dead){ const DW = +(args.dwin || 30), DP = +(args.dpen || 60); for (const [ti, pc] of dIdx){ const left = pieces - pc; if (left <= DW) targets[ti] = +(targets[ti] - DP * (1 - left / (DW + 1))).toFixed(3); } }
-  stats.push({ maxB, brk, avgB: nClr ? sumB / nClr : 0, L: +L.toFixed(2), pieces, sent, app: +(sent / Math.max(1, pieces)).toFixed(3), dead, ms: Date.now() - t0 });
+  stats.push({ stored: Math.max(0, b2b - 3), maxB, brk, avgB: nClr ? sumB / nClr : 0, L: +L.toFixed(2), pieces, sent, app: +(sent / Math.max(1, pieces)).toFixed(3), dead, ms: Date.now() - t0 });
 }
 const surv = stats.reduce((a, s) => a + s.pieces, 0) / stats.length, app = stats.reduce((a, s) => a + s.sent, 0) / Math.max(1, stats.reduce((a, s) => a + s.pieces, 0));
-console.log(JSON.stringify({ games, avgPieces: +surv.toFixed(1), app: +app.toFixed(3), deaths: stats.filter(s => s.dead).length, maxB2B: Math.max(...stats.map(s => s.maxB)), avgB2B: +(stats.reduce((a, s) => a + s.avgB, 0) / stats.length).toFixed(2), breaks3: stats.reduce((a, s) => a + s.brk, 0), msPerPiece: +(stats.reduce((a, s) => a + s.ms, 0) / stats.reduce((a, s) => a + s.pieces, 0)).toFixed(1) }));
+console.log(JSON.stringify({ games, avgPieces: +surv.toFixed(1), app: +app.toFixed(3), appPot: +((stats.reduce((a, s) => a + s.sent + s.stored, 0)) / Math.max(1, stats.reduce((a, s) => a + s.pieces, 0))).toFixed(3), deaths: stats.filter(s => s.dead).length, maxB2B: Math.max(...stats.map(s => s.maxB)), avgB2B: +(stats.reduce((a, s) => a + s.avgB, 0) / stats.length).toFixed(2), breaks3: stats.reduce((a, s) => a + s.brk, 0), msPerPiece: +(stats.reduce((a, s) => a + s.ms, 0) / stats.reduce((a, s) => a + s.pieces, 0)).toFixed(1) }));
 if (out) require('fs').writeFileSync(out, JSON.stringify({ X: feats, y: targets, stats }));
