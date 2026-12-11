@@ -1,0 +1,16 @@
+資料：19679 手可用（19683 手裡 4 手對不上 La bot 的選項）
+τ＝20；La bot 原本（規則版，只看一層）：驗證集 top-1 40.5%，NLL 2.732
+epoch 1  訓練 top-1 43.9%  驗證 top-1 46.9%  NLL 1.916
+epoch 2  訓練 top-1 46.5%  驗證 top-1 47.3%  NLL 1.841
+epoch 3  訓練 top-1 44.4%  驗證 top-1 47.3%  NLL 1.821
+epoch 4  訓練 top-1 43.9%  驗證 top-1 48.8%  NLL 1.810
+epoch 5  訓練 top-1 47.3%  驗證 top-1 48.3%  NLL 1.812
+epoch 6  訓練 top-1 46.0%  驗證 top-1 48.1%  NLL 1.867
+epoch 7  訓練 top-1 48.1%  驗證 top-1 48.0%  NLL 1.816
+epoch 8  訓練 top-1 47.3%  驗證 top-1 49.1%  NLL 1.793
+epoch 9  訓練 top-1 45.7%  驗證 top-1 48.3%  NLL 1.783
+epoch 10  訓練 top-1 45.6%  驗證 top-1 48.7%  NLL 1.812
+epoch 11  訓練 top-1 49.5%  驗證 top-1 49.3%  NLL 1.801
+epoch 12  訓練 top-1 46.8%  驗證 top-1 47.8%  NLL 1.821
+epoch 13  訓練 top-1 49.9%  驗證 top-1 48.7%  NLL 1.804
+存好 imitate/nn_pro.json：驗證集 top-1 40.5% → 48.3%
