@@ -2638,8 +2638,14 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
     --btn:rgb(41,34,61); --btnb:rgb(75,63,110) rgb(33,30,45) rgb(31,27,40) rgb(56,45,75); --btnc:rgb(197,179,244); --big:rgb(197,179,244); --bigs:rgb(160,144,195); --rk:rgb(42,34,59); --kp:rgb(122,98,167); --kp2:rgb(197,179,244); --lab:rgb(147,127,223); --mus:rgb(194,179,244); }
   #soloRes.tcustom .sr-hd{ background:linear-gradient(rgb(36,34,58),rgb(22,21,35)); border-bottom:2px solid rgb(51,47,92); color:rgb(140,136,192); }
   #soloRes.tcustom .sr-ft{ background:linear-gradient(rgb(22,21,35),rgb(36,34,58)); border-top:2px solid rgb(38,35,54); color:rgb(140,136,192); }
-  #soloRes.ttetra .sr-hd{ background:linear-gradient(rgb(40,49,69),rgb(24,28,39)); border-bottom:2px solid rgb(40,49,69); color:rgb(122,145,200); }
-  #soloRes.ttetra .sr-ft{ background:linear-gradient(rgb(24,28,39),rgb(40,49,69)); border-top:2px solid rgb(35,41,54); color:rgb(122,145,200); }
+  #soloRes.ttetra .sr-hd{ background:linear-gradient(180deg,#2a4a2a,#1d351d); border-bottom:2px solid #3f6a3f; color:#9ff0a8; }   /* 官方 tetra 配色＝TETRA CHANNEL 的綠 */
+  #soloRes.ttetra .sr-ft{ background:linear-gradient(180deg,#1a3318,#22401f); border-top:2px solid #3f6a3f; color:#9ff0a8; }
+  [data-t="tetra"] .oblk{ --bk:rgb(24,42,26); --bc:rgb(48,92,52) rgb(20,34,21) rgb(14,23,15) rgb(36,60,38); --h1:rgb(110,170,116); --p:rgb(140,210,148); --sg:rgb(46,84,50); --sgl:rgb(98,160,104); --sgc:rgb(170,240,178);
+    --btn:rgb(30,54,33); --btnb:rgb(63,110,68) rgb(28,45,30) rgb(25,40,27) rgb(45,75,48); --btnc:rgb(170,240,178); --big:rgb(170,240,178); --bigs:rgb(140,200,146); --rk:rgb(30,52,33); --kp:rgb(98,160,104); --kp2:rgb(170,240,178); --lab:rgb(127,210,135); --mus:rgb(170,240,178); }
+  /* 大字旁的 mod 圖示：官方是一排小圖，不是一顆大菱形 */
+  .obig .mods{ font-size:.36em; margin-left:.35em; vertical-align:.55em; white-space:nowrap; }
+  .obig .mods > *{ display:inline-block; width:1em !important; height:1em !important; max-width:1em; max-height:1em; margin:0 .08em; vertical-align:middle; background-size:cover; }
+  #soloRes.rvrec{ background:rgba(5,9,6,.96) !important; }   /* 從紀錄打開的結算頁：整頁蓋住後面的選單 */
   #soloRes.rvrec .orid{ white-space:normal; word-break:break-all; font-size:1.6em; } @media (max-width:640px){ #soloRes.rvrec .orid{ font-size:1.15em; } }   /* 官方 ID 24 字元：手機上整段看得到，不要切成 … */
   body.rvmode #foot{ visibility:hidden; }   /* 底下的提示列（TRACK YOUR PROGRESS…）會疊在結算頁底列上 */
   #soloRes .sr-ft b{ font-weight:400; color:#fff; }
@@ -7217,8 +7223,9 @@ const WIND_DCLR = Array.from({ length: 11 }, (_, i) => { const t = i / 10, h = 3
 const WIND_TW = [12, 12, 12, 11, 9, 8], WIND_TD = [0, 20, 16, 14, 12, 10.5];
 // 等級：每 4 行一級（4–7 黃、8–11 橘、12–15 紅…，⚠️ 行數對照是照 namu.wiki 的「黃 4–7、橘 8–11、紅 12–15」往上推的）
 const windLv = n => Math.max(1, Math.min(11, Math.floor(n / 4)));
-function windupShow(lines, Hd){
-  if ((!climb && !Hd) || lines < 8) return;                                   // wiki：單次攻擊 ≥ 8 行才會 Windup
+function windupShow(lines, Hd, silent){
+  if ((!climb && !Hd) || lines < 8) return;
+  if ((!Hd || Hd === climb) && !silent && RP_REC && !RP_REC.done && climb && !climb.rp) (RP_REC.wu || (RP_REC.wu = [])).push(lines);                                   // wiki：單次攻擊 ≥ 8 行才會 Windup
   Hd = Hd || climb;                                                  // Hd：誰的盤面（你＝climb；Duo 隊友／TL 對手＝那個 bot 物件）
   const A0 = Hd.wAnim || (Hd.wAnim = []);
   if (A0.length){ const Q = Hd.wShowQ || (Hd.wShowQ = []); if (Q.length < 2) Q.push(lines); return; }   // 畫面也排隊：上一顆星播完才出下一顆
@@ -7226,7 +7233,7 @@ function windupShow(lines, Hd){
   let x = 0, y = 0;
   for (let at = 0; at < 20; at++){ x = (62 + 26 * at) * (Math.random() * 2 - 1); y = Math.random() * 40 - 20; if (A.every(w => Math.hypot(x - w.x, y - w.y) >= 62)) break; }
   A.push({ lv: 1, lvFin: lv, time: 0, bump: .25, total: 2 + .5 * (lv - 1), alpha: 1, x, y });
-  if (Hd === climb || (climb && (Hd === climb.duo || Hd === climb.opp))) windupSfx(lv);   // 觀戰的人不出聲                                                      // 音效：每級多疊一個三度（只看白鍵）：D、DF、DFA … DFACEGBDFA
+  if (!silent && (Hd === climb || (climb && (Hd === climb.duo || Hd === climb.opp)))) windupSfx(lv);   // 觀戰的人不出聲                                                      // 音效：每級多疊一個三度（只看白鍵）：D、DF、DFA … DFACEGBDFA
 }
 // 第 5 級起 TETR.IO 音效包沒有：5 級用 ZenithClicker 的 windup_5.ogg；6–10 級：windup_5 先用頻譜相減濾掉咻聲（咻聲樣本取自 windup_1 的 0.42 秒後），後面每 0.2 秒接 D 音移調出的 G B D F A，最後把咻聲放回、對齊最後一個音收尾，
 // 只取 windup_1 開頭那顆 D 音（0–0.42 秒，後面的咻聲不要）用 Rubber Band 移調（phase vocoder 會把高頻泛音推上去變成嘶聲）＋12kHz 低通、音量對齊原本的 D），轉成 64k 單聲道 mp3 內嵌
@@ -11548,7 +11555,7 @@ function rpSnap(){
     m: clearMsg ? { lines: clearMsg.lines, age: now - clearMsg.t, dupe: clearMsg.dupe, keep: clearMsg.keep } : null,
     pd: (climb.pending || []).map(e => [e.lines, now - e.t]), sh: SHOUT_L.map(e => [e.k, e.txt, now - e.t]),
     ...(climb.snow ? { sw: W, shh: H, sv: climb.vis } : {}),             // 雪球：盤面會長大，每幀記尺寸（h 已經是 HOLD，不能用）
-    ob: ob ? (last && last.ob && last.ob.length === ob.length && last.ob.every((v, i) => v === ob[i]) ? last.ob : ob.slice()) : null, ...(RP_SFXBUF.length ? { sx: RP_SFXBUF.splice(0) } : {}) });
+    ob: ob ? (last && last.ob && last.ob.length === ob.length && last.ob.every((v, i) => v === ob[i]) ? last.ob : ob.slice()) : null, ...(RP_SFXBUF.length ? { sx: RP_SFXBUF.splice(0) } : {}), ...(R.wu && R.wu.length ? { wu: R.wu.splice(0) } : {}) });
 }
 function rpRecTick(dt){
   const R = RP_REC; if (!R || R.done || !climb || climb.rp || climb.cd) return;
@@ -11709,13 +11716,14 @@ function tioSimulate(eng, file, onProg){
   let lastG = null, pp = -1, sxb = [];
   const SP = eng.sfx && eng.sfx.prototype, play0 = SP && SP.Play;
   if (SP) SP.Play = function(e, t = 1, n = 1, s = 1){ if (typeof e === 'string' && sxb.length < 40) sxb.push(s !== 1 ? [e, 1, Math.round(12 * Math.log2(s))] : [e]); };
-  let prv = { p: 0, l: 0, rc: 0, ac: 0, sp: 0, q: 0 };
+  let prv = { p: 0, l: 0, rc: 0, ac: 0, sp: 0, q: 0 }; const wuSeen = new Set(), wub = [];
   const spins = c => ['tspinsingles', 'tspindoubles', 'tspintriples', 'tspinquads', 'minitspinsingles', 'minitspindoubles', 'minitspintriples', 'minitspinquads'].reduce((a, k) => a + (c[k] || 0), 0);
   const synth = () => { const st = S.stats, c = st.clears || {}, cur = { p: st.piecesplaced, l: st.lines, rc: st.garbage.received, ac: c.allclear || 0, sp: spins(c), q: c.quads || 0 };
     if (cur.p > prv.p){ const dl = cur.l - prv.l;
       if (cur.ac > prv.ac) sxb.push(['allclear']);
-      else if (dl > 0){ const hard = cur.sp > prv.sp || cur.q > prv.q; sxb.push([hard && (st.btb || 0) > 1 ? 'clearbtb' : cur.sp > prv.sp ? 'clearspin' : cur.q > prv.q ? 'clearquad' : 'clearline']); }
+      else if (dl > 0) sxb.push([dl >= 4 ? ((st.btb || 0) > 1 ? 'clearbtb' : 'clearquad') : cur.sp > prv.sp ? 'clearspin' : 'clearline']);   // 官方：≥4 行才分 btb／quad；spin 一律 clearspin
       else sxb.push(['harddrop']); }
+    for (const e of (S.impendingdamage || [])) if (e && e.amt >= 8 && !wuSeen.has(e.id)){ wuSeen.add(e.id); wub.push(e.amt); }
     if (cur.rc > prv.rc){ const d = cur.rc - prv.rc; sxb.push([d >= 8 ? 'damage_large' : d >= 4 ? 'damage_medium' : 'damage_small']); }
     prv = cur; };
   const snap = f => {
@@ -11730,7 +11738,7 @@ function tioSimulate(eng, file, onProg){
       if (def){ const m = def.matrix, cells = m.data[fa.r].map(([cx, cy]) => [fa.x + cx - m.dx, Math.ceil(fa.y + cy - m.dy)]);
         a = [TIO_PC[fa.type], fa.r, cells]; }
     }
-    frames.push({ ...(sxb.length ? { sx: sxb.splice(0) } : {}), t: f * 1000 / 60, g: lastG, a, h: S.hold ? TIO_PC[S.hold] || null : null, hu: !!S.holdlocked, q: S.bag.slice(0, 5).map(p => TIO_PC[p] || 'I'),
+    frames.push({ ...(sxb.length ? { sx: sxb.splice(0) } : {}), ...(wub.length ? { wu: wub.splice(0) } : {}), t: f * 1000 / 60, g: lastG, a, h: S.hold ? TIO_PC[S.hold] || null : null, hu: !!S.holdlocked, q: S.bag.slice(0, 5).map(p => TIO_PC[p] || 'I'),
       c: (st.combo || 0) - 1, b: (st.btb || 0) - 1,
       st: { elapsed: f * 1000 / 60, lines: st.lines, pieces: st.piecesplaced, inputs: st.inputs, score: st.score, sent: st.garbage.sent, recv: st.garbage.received, garbCleared: st.garbage.cleared,
         alt: z.altitude || 0, csp: Math.max(1, Math.floor(z.rank || 1)), prog: ((z.rank || 1) % 1) * 4 * Math.max(1, Math.floor(z.rank || 1)), fire: S.fire || 0, cstreak: S.cancelstreak || 0 },
@@ -11795,14 +11803,29 @@ async function rpOpenFile(f){
 
 function rpTick(dt){
   const P = climb.rp, F = P.R.frames;
+  if (P.playing && climb.wAnim && climb.wAnim.length) windupTick1(climb, dt * P.speed);   // 回放：驚嘆號動畫照播放速度走
   if (P.playing){ P.t = Math.min(P.dur, P.t + dt * P.speed); if (P.t >= P.dur){ const m = P.end || 'end';                                 // 官方：播完 → 離開（預設）／停住／0.5 秒後從頭
       if (m === 'loop'){ if (!P.loopT) P.loopT = performance.now(); else if (performance.now() - P.loopT > 500){ P.loopT = 0; P.t = F[0].t; P.i = 0; } }
       else if (m === 'stop') P.playing = false;
-      else if (!P.ended){ P.ended = true; P.playing = false; setTimeout(() => { if (climb && climb.rp === P && P.ended) rpExit(); }, 1500); } } }
+      else if (!P.ended){ P.ended = true; P.playing = false; setTimeout(() => { if (climb && climb.rp === P && P.ended) rpExit(); }, P.R.kind === 'qp' ? 3000 : 1500); } } }
+  rpDeathFx(P);
   if (F[P.i].t > P.t){ P.i = 0; P.seeked = true; }                                              // 往回拖
   const i0 = P.i; while (P.i + 1 < F.length && F[P.i + 1].t <= P.t) P.i++;
-  if (P.playing && !P.seeked && P.i > i0){ const L = []; for (let k = i0 + 1; k <= P.i && L.length < 8; k++) if (F[k].sx) for (const x of F[k].sx) if (L.length < 8) L.push(x); if (L.length) rpSfxPlay(L); }
+  if (P.playing && !P.seeked && P.i > i0){ const L = []; for (let k = i0 + 1; k <= P.i && L.length < 8; k++) if (F[k].sx) for (const x of F[k].sx) if (L.length < 8) L.push(x); if (L.length) rpSfxPlay(L);
+    for (let k = i0 + 1; k <= P.i; k++) if (F[k].wu) for (const n of F[k].wu){ const tio = P.R.opts && P.R.opts.tio; if (tio && !opt('oNoSound')){ RP_PLAYSFX = true; try { windupShow(n); } finally { RP_PLAYSFX = false; } } else windupShow(n, null, true); } }
+  if (P.seeked) climb.wAnim = [];
   rpApply(F[P.i]); rpBarSync(); if (P.R.kind === 'qp'){ rpCspFx(P, (F[P.i].st || {}).lockUntil != null); rpFloorFx(P); } else P.seeked = false;
+}
+// 回放播到最後：QP 跟實際死掉一樣（topout 音、音樂停、GAME OVER、0.7 秒後盤面掉下去）；離開最後一格就復原
+function rpDeathFx(P){
+  if (P.R.kind !== 'qp') return;
+  const atEnd = P.t >= P.dur - 1, st = $('stage'), go = $('goText');
+  if (atEnd && !P.dead && !P.seeked){ P.dead = true;
+    if (P.R.opts && P.R.opts.tio){ RP_PLAYSFX = true; try { sfxEv('topout', 'topout', 'gameover'); } finally { RP_PLAYSFX = false; } }
+    if (ZM.key) zmStop();
+    if (go){ go.classList.remove('hidden', 'fade'); }
+    P.deadT = [setTimeout(() => { if (climb && climb.rp === P && P.dead) st.classList.add('fall'); }, 700), setTimeout(() => { if (climb && climb.rp === P && P.dead && go) go.classList.add('fade'); }, 1600)];
+  } else if (!atEnd && P.dead){ P.dead = false; (P.deadT || []).forEach(clearTimeout); st.classList.remove('fall'); if (go){ go.classList.add('hidden'); go.classList.remove('fade'); } P.fl = null; }
 }
 // 回放裡爬速升降：翅膀亮起來（官方升速後鎖住一段時間，速度條變白、翅膀全亮再慢慢暗下去）＋升／降速音；本站錄的回放有存 lockUntil，官方檔沒有 → 升速時自己補 3 秒
 function rpCspFx(P, recLock){
@@ -11873,7 +11896,7 @@ function rpKey(e){
   if (hit){ e.preventDefault(); e.stopImmediatePropagation(); }
 }
 function rpPlayPause(){ const P = climb && climb.rp; if (!P) return; if (!P.playing && P.t >= P.dur){ P.t = P.R.frames[0].t; P.i = 0; P.ended = false; } P.playing = !P.playing; }
-function rpExit(){ const P = climb && climb.rp, back = P && P.back; rpBar(false); if (P) $('climbStop').onclick(); if (back) back(); }
+function rpExit(){ const P = climb && climb.rp, back = P && P.back; if (P){ (P.deadT || []).forEach(clearTimeout); $('stage').classList.remove('fall'); const go = $('goText'); if (go){ go.classList.add('hidden'); go.classList.remove('fade'); } } rpBar(false); if (P) $('climbStop').onclick(); if (back) back(); }
 // 每秒放幾顆（官方工具列上方的橘色曲線、滑到進度條上的小提示）
 function rpPpsAt(R, t){ const F = R.frames, pc = f => (f.st || {}).pieces || 0; let a = 0, b = F.length - 1;
   const at = tt => { let lo = 0, hi = F.length - 1; while (lo < hi){ const m = (lo + hi + 1) >> 1; if (F[m].t <= tt) lo = m; else hi = m - 1; } return pc(F[lo]); };
@@ -14498,6 +14521,7 @@ function qpRecPage(R, back, rec){
   const bye = () => { rvClose(); if (back) setScreen(back); };
   $('srBack').onclick = bye;
   $('srRep').onclick = () => { rvClose(); rpOpen(R, () => qpRecPage(R, back, rec)); };
+  try { const w = bgmForScreen(back || 'home'); if (ZM.key) zmStop(); if (w === 'KEEP'){ if (!BGM.cur || BGM.el && BGM.el.paused) bgm(BGM.want || 'kuchu-toshi'); } else if (w) bgm(w); } catch(e){}
   $('srDl').onclick = () => rpExport(R);
   el.querySelectorAll('.ogrp .obtn').forEach(b => b.onclick = () => { el.querySelectorAll('.ogrp .obtn').forEach(x => x.classList.toggle('on', x === b)); el.querySelectorAll('table.okp').forEach(tb => tb.hidden = tb.dataset.tab !== b.dataset.tab); });
 }
