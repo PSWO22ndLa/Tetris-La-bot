@@ -12,7 +12,7 @@ Math.random = rnd;
 const EPS = +(args.eps || 0), B2BR = +(args.b2br ?? .5);
 const GAMMA = +(args.gamma || .95), DEATH = +(args.death || 40);
 const feats = [], targets = [], DIST = args.dist === '1';   // dist=1：v3 蒸餾資料（目標＝這一手搜尋找到的最佳分數，不看之後的運氣）
-const stats = [];
+const stats = []; const TALLY = {};
 for (let g = 0; g < games; g++){
   const L = +(args.lmin || .6) + rnd() * +(args.lrange || 1.8);                                  // 這局的垃圾壓力
   let bd = new Uint8Array(W * BH), hold = null, q = [], bag = [], b2b = -1, combo = -1, pending = [], hole = (rnd() * W) | 0, nextWave = 6 + rnd() * 10 / L;
@@ -30,7 +30,7 @@ for (let g = 0; g < games; g++){
     q.shift();
     const r = C.lbPlace(bd, d.m), st = { b2b, combo };
     C.setR({});
-    const b0 = b2b; const atk = C.lbAttack(r.n, d.m.spin, st, r.pc, 0); b2b = st.b2b; combo = st.combo; bd = r.b; if (r.n){ nClr++; sumB += Math.max(0, b2b); if (b0 >= 3 && b2b < 0) brk++; } maxB = Math.max(maxB, b2b);
+    const b0 = b2b; const atk = C.lbAttack(r.n, d.m.spin, st, r.pc, 0); if (r.n){ const k = (d.m.spin === 2 ? 'S' : d.m.spin === 1 ? 'm' : 'c') + (d.m.spin ? d.m.type : '') + r.n; (TALLY[k] || (TALLY[k] = [0, 0]))[0]++; TALLY[k][1] += atk; } b2b = st.b2b; combo = st.combo; bd = r.b; if (r.n){ nClr++; sumB += Math.max(0, b2b); if (b0 >= 3 && b2b < 0) brk++; } maxB = Math.max(maxB, b2b);
     let out2 = atk; while (out2 > 0 && pending.length){ const c = Math.min(out2, pending[0].n); pending[0].n -= c; out2 -= c; if (!pending[0].n) pending.shift(); }
     // 特徵：放完的盤面（跟搜尋葉節點一樣），pend＝這手之後還在排隊的量
     C.setR({ pend: Math.min(12, pending.reduce((a, p) => a + p.n, 0)) });
@@ -58,5 +58,6 @@ for (let g = 0; g < games; g++){
   stats.push({ stored: Math.max(0, b2b - 3), maxB, brk, avgB: nClr ? sumB / nClr : 0, L: +L.toFixed(2), pieces, sent, app: +(sent / Math.max(1, pieces)).toFixed(3), dead, ms: Date.now() - t0 });
 }
 const surv = stats.reduce((a, s) => a + s.pieces, 0) / stats.length, app = stats.reduce((a, s) => a + s.sent, 0) / Math.max(1, stats.reduce((a, s) => a + s.pieces, 0));
+{ const P = stats.reduce((a, s) => a + s.pieces, 0); console.error(Object.entries(TALLY).sort((a, b) => b[1][1] - a[1][1]).map(([k, v]) => `${k}:${(v[0] / P * 100).toFixed(1)}/${(v[1] / P).toFixed(2)}`).join(' ')); }
 console.log(JSON.stringify({ games, avgPieces: +surv.toFixed(1), app: +app.toFixed(3), appPot: +((stats.reduce((a, s) => a + s.sent + s.stored, 0)) / Math.max(1, stats.reduce((a, s) => a + s.pieces, 0))).toFixed(3), deaths: stats.filter(s => s.dead).length, maxB2B: Math.max(...stats.map(s => s.maxB)), avgB2B: +(stats.reduce((a, s) => a + s.avgB, 0) / stats.length).toFixed(2), breaks3: stats.reduce((a, s) => a + s.brk, 0), msPerPiece: +(stats.reduce((a, s) => a + s.ms, 0) / stats.reduce((a, s) => a + s.pieces, 0)).toFixed(1) }));
 if (out) require('fs').writeFileSync(out, JSON.stringify({ X: feats, y: targets, stats }));
