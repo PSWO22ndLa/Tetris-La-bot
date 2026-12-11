@@ -22,7 +22,7 @@ for (let g = 0; g < games; g++){
   for (; pieces < cap; pieces++){
     fill();
     const pend = pending.reduce((a, p) => a + p.n, 0);
-    let d = C.lbDecide({ bd, hold, q: q.slice(0, 6), bag: [], b2b, combo, noBook: true, pend, rules: null });
+    let d = C.lbDecide({ bd, hold, q: q.slice(0, 6), bag: [], b2b, combo, noBook: true, pend, rules: args.hpad ? { hpad: +args.hpad } : null });   // hpad=4：跟網站一樣（20 行可用）
     if (DIST && d && C.lastV != null && isFinite(C.lastV)){ const bits = C.lbToBits(bd); feats.push({ f: Array.from(C.lbFeatB(bits, { b2b, combo }), v => +v.toFixed(4)), b: Array.from(bits), h: hold ? 'IJLOSTZ'.indexOf(hold) : -1 }); targets.push(+(C.lastV - C.evalBase(bits, { b2b, combo })).toFixed(3)); dIdx.push([targets.length - 1, pieces]); }   // 殘差：搜尋值 − 規則版靜態評分
     if (d && EPS && rnd() < EPS){ C.lbTables(); const ms = [...C.lbMovesB(C.lbToBits(bd), q[0]).values()]; if (ms.length) d = { m: ms[(rnd() * ms.length) | 0], held: false }; }   // 探索：偶爾亂放，讓資料涵蓋爛盤面
     if (!d){ dead = true; break; }

@@ -20,10 +20,12 @@ function lbTables(only){
 }
 function lbPop(v){ v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
 function lbToBits(bd){ const b = new Uint32Array(BOT_H); for (let y = 0; y < BOT_H; y++){ let r = 0; for (let x = 0; x < W; x++) if (bd[y * W + x]) r |= 1 << x; b[y] = r; } return b; }
+function lbFlat(P){ P.rd = P.rows.map(r => r[0]); P.rm = P.rows.map(r => r[1]); return P.rd; }
 function lbFitsB(bb, P, x, y){
   if (x + P.minX < 0 || x + P.maxX >= W) return false;
-  const R = P.rows;
-  for (let i = 0; i < R.length; i++){ const Y = y + R[i][0]; if (Y >= BOT_H) return false; if (Y >= 0 && (bb[Y] & (x >= 0 ? R[i][1] << x : R[i][1] >> -x))) return false; }
+  const D = P.rd || lbFlat(P), M = P.rm, n = D.length;               // 每列的位移／遮罩攤平成兩個陣列（這個函式是搜尋裡最熱的）
+  if (x >= 0){ for (let i = 0; i < n; i++){ const Y = y + D[i]; if (Y >= BOT_H) return false; if (Y >= 0 && (bb[Y] & (M[i] << x))) return false; } }
+  else { const sx = -x; for (let i = 0; i < n; i++){ const Y = y + D[i]; if (Y >= BOT_H) return false; if (Y >= 0 && (bb[Y] & (M[i] >> sx))) return false; } }
   return true;
 }
 function lbSpinB(bb, type, rot, x, y, kick){                        // 最後一步是旋轉時呼叫：2 = 正式 T-Spin、1 = Mini
@@ -774,13 +776,14 @@ function lbDecide(o){
           }
           // 同盤面＋同 HOLD 只留分數高的那個（不同順序放出一樣的盤面很常見，留著會把 beam 塞滿）
           let h1 = 0, h2 = 7; for (let y = 0; y < BOT_H; y++){ h1 = (Math.imul(h1, 31) + r.b[y]) | 0; h2 = (Math.imul(h2, 1000003) ^ r.b[y]) | 0; }
-          const key = h1 + ':' + h2 + ':' + op.hold + ':' + st.b2b + ':' + (st.la || '');
-          const acc = s.acc + rew;
-          const old = seen.get(key);
+          const acc = s.acc + rew, la = st.la || '';
+          let bucket = seen.get(h1), old = null;                        // 用數字當 key（原本每個子節點都要組一個字串）
+          if (bucket){ for (let i = 0; i < bucket.length; i++){ const c = bucket[i]; if (c.k2 === h2 && c.hold === op.hold && c.kb === st.b2b && c.kl === la){ old = c; break; } } }
+          else seen.set(h1, bucket = []);
           if (old){ if (acc > old.acc){ old.score += acc - old.acc; old.acc = acc; old.st = st; old.first = s.first || { m, held: op.held, atk }; } continue; }
-          const child = { bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type };
+          const child = { k2: h2, kb: st.b2b, kl: la, bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type };
           child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LBW.relAt || 1e9) - 3)) + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
-          seen.set(key, child); next.push(child);
+          bucket.push(child); next.push(child);
         }
       }
     }
