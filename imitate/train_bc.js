@@ -60,6 +60,10 @@ let L;
 { const I = JSON.parse(fs.readFileSync(opt.init, 'utf8'));
   L = I.layers.map(l => ({ n: l.n, m: l.m, w: Float32Array.from(l.w), b: Float32Array.from(l.b) }));
   const last = L[L.length - 1]; last.w.fill(0); last.b.fill(0); }
+if (opt.hid){   // --hid N：第一層換成 N 個神經元、隨機初始化（網路大一點，看是不是容量不夠才學不進去）
+  let RS2 = 11; const rn = () => { RS2 ^= RS2 << 13; RS2 >>>= 0; RS2 ^= RS2 >>> 17; RS2 ^= RS2 << 5; RS2 >>>= 0; return RS2 / 4294967296 * 2 - 1; };
+  const H = +opt.hid, mk = (n, m, sc) => ({ n, m, w: Float32Array.from({ length: n * m }, () => rn() * sc), b: new Float32Array(m) });
+  L = [mk(NIN, H, Math.sqrt(6 / 40)), mk(H, 32, Math.sqrt(6 / H)), { n: 32, m: 1, w: new Float32Array(32), b: new Float32Array(1) }]; }
 const fwd = (d, a, acts) => {
   const L0 = L[0], h = new Float32Array(L0.m);
   for (let j = 0; j < L0.m; j++){ const off = j * NIN; let s = L0.b[j]; for (let k = 0; k < 37; k++) if (d[k]) s += L0.w[off + k] * d[k]; for (const k of a) s += L0.w[off + k]; h[j] = s > 0 ? s : 0; }
