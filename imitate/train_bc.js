@@ -5,13 +5,16 @@
 //   訓練 r，讓「本人實際放的那個」在 softmax 裡的機率最高。網路架構跟 nn.json（v2／dist）一樣，網站直接能載。
 const fs = require('fs');
 const C = require('../core.js'), INIT = require('../init.json').init; C.init(INIT);
-const W = INIT.W, BH = INIT.BOT_H, VAL = INIT.BOT_VAL, PO = 'IJLOSTZ', NIN = 277;
+const W = INIT.W, BH = INIT.BOT_H, VAL = INIT.BOT_VAL, PO = 'IJLOSTZ';
 const argv = process.argv.slice(2), opt = { out: 'imitate/nn_style.json', init: 'nn.json', epochs: '20', lr: '0.0005', l2: '0.0001', k: '1', clip: '60', val: '0.15' }, files = [];
 for (let i = 0; i < argv.length; i++){ if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i]; else files.push(argv[i]); }
 const K = +opt.k;
+// --ctx 1：每個選項多給 49 個「這手的情境」：接下來 5 顆 NEXT、B2B／combo、這手的攻擊和 spin、用哪顆方塊、待收垃圾
+//   （原本網路只看得到放完的盤面和 HOLD，看不到後面要來什麼，所以學不到 mii 為什麼這樣放）
+const CTX = opt.ctx === '1', DN = CTX ? 86 : 37, NIN = DN + 240, TOPN = +(opt.top || 0);
 
 // ── 1. 每一手的選項（La bot 第一層）＋本人選的是哪一個 ──
-C.setNN({ v: 2, dist: true, k: 0, layers: [{ n: NIN, m: 1, w: new Float32Array(NIN), b: new Float32Array(1) }], ym: 0, ys: 1 });   // k＝0：分數只有規則版
+C.setNN({ v: 2, dist: true, k: 0, layers: [{ n: 277, m: 1, w: new Float32Array(277), b: new Float32Array(1) }], ym: 0, ys: 1 });   // k＝0：分數只有規則版
 const S = [];                                                              // { s0: Float32Array, den: [], act: [], y, game }
 let miss = 0, tot = 0;
 for (const f of files){
@@ -20,7 +23,7 @@ for (const f of files){
     tot++;
     const bd = new Uint8Array(W * BH); for (let y = 0; y < BH; y++) for (let x = 0; x < W; x++) if (s.b[y] >> x & 1) bd[y * W + x] = 8;
     const q = [s.t, ...(s.hold ? s.q : [s.alt, ...s.q.slice(1)])].filter(Boolean);
-    const kids = C.lbDecide({ bd, hold: s.hold && s.alt ? s.alt : null, q: q.slice(0, 6), bag: [], b2b: s.b2b, combo: s.combo, noBook: true, pend: s.pend, rules: s.rules || (opt.g20 === '1' ? { g20: true } : null), rootList: true });   // 每局自己的規則（All-Spin 等）
+    let kids = C.lbDecide({ bd, hold: s.hold && s.alt ? s.alt : null, q: q.slice(0, 6), bag: [], b2b: s.b2b, combo: s.combo, noBook: true, pend: s.pend, rules: s.rules || (opt.g20 === '1' ? { g20: true } : null), rootList: true });   // 每局自己的規則（All-Spin 等）
     if (!Array.isArray(kids) || kids.length < 2){ miss++; continue; }
     // 本人的結果：放進格子、消行，HOLD 是 s.hold
     const eb = bd.slice(); for (const k of s.cells) eb[k] = VAL[s.t];
@@ -29,11 +32,17 @@ for (const f of files){
     let y = -1;
     for (let i = 0; i < kids.length; i++) if ((kids[i].hold || null) === hk && Array.from(kids[i].bd).join(',') === key){ y = i; break; }
     if (y < 0){ miss++; continue; }
+    if (TOPN && kids.length > TOPN){   // --top N：只留規則分數前 N 名的選項（訓練快很多；本人選的不在裡面就跳過這手）
+      const ord = kids.map((c, i) => i).sort((a, b) => kids[b].score - kids[a].score).slice(0, TOPN), ny = ord.indexOf(y);
+      if (ny < 0){ miss++; continue; } kids = ord.map(i => kids[i]); y = ny; }
     const s0 = new Float32Array(kids.length), den = [], act = [];
     for (let i = 0; i < kids.length; i++){
       const c = kids[i]; s0[i] = c.score;
-      const f30 = C.lbFeatB(c.bd, c.st), d = new Float32Array(37); d.set(f30); const hi = c.hold ? PO.indexOf(c.hold) : -1; if (hi >= 0) d[30 + hi] = 1;
-      const a = []; for (let yy = 0; yy < 24 && yy < BH; yy++){ let rr = c.bd[yy]; while (rr){ const bit = rr & -rr, xx = 31 - Math.clz32(bit); if (xx < 10) a.push(37 + yy * 10 + xx); rr ^= bit; } }
+      const f30 = C.lbFeatB(c.bd, c.st), d = new Float32Array(DN); d.set(f30); const hi = c.hold ? PO.indexOf(c.hold) : -1; if (hi >= 0) d[30 + hi] = 1;
+      if (CTX){ const q = c.q || []; for (let j = 0; j < 5 && j < q.length; j++){ const t = PO.indexOf(q[j]); if (t >= 0) d[37 + j * 7 + t] = 1; }
+        const st = c.st || {}, f = c.first || {}, m = f.m || {}; d[72] = st.b2b > 0 ? 1 : 0; d[73] = Math.min(20, Math.max(0, st.b2b || 0)) / 20; d[74] = Math.min(10, Math.max(0, st.combo || 0)) / 10;
+        d[75] = Math.min(10, f.atk || 0) / 10; if (m.spin === 1) d[76] = 1; if (m.spin === 2) d[77] = 1; const ti = PO.indexOf(m.type); if (ti >= 0) d[78 + ti] = 1; d[85] = Math.min(10, s.pend || 0) / 10; }
+      const a = []; for (let yy = 0; yy < 24 && yy < BH; yy++){ let rr = c.bd[yy]; while (rr){ const bit = rr & -rr, xx = 31 - Math.clz32(bit); if (xx < 10) a.push(DN + yy * 10 + xx); rr ^= bit; } }
       den.push(d); act.push(Int16Array.from(a));
     }
     S.push({ s0, den, act, y, game: f + ':' + s.g });
@@ -60,13 +69,17 @@ let L;
 { const I = JSON.parse(fs.readFileSync(opt.init, 'utf8'));
   L = I.layers.map(l => ({ n: l.n, m: l.m, w: Float32Array.from(l.w), b: Float32Array.from(l.b) }));
   const last = L[L.length - 1]; last.w.fill(0); last.b.fill(0); }
+if (CTX && !opt.hid){   // 沿用 nn.json 學過的盤面判斷：舊的 37＋240 欄照位置搬過去，新的 49 欄從 0 開始
+  const o = L[0], w = new Float32Array(NIN * o.m);
+  for (let j = 0; j < o.m; j++){ for (let k = 0; k < 37; k++) w[j * NIN + k] = o.w[j * 277 + k]; for (let k = 0; k < 240; k++) w[j * NIN + DN + k] = o.w[j * 277 + 37 + k]; }
+  L[0] = { n: NIN, m: o.m, w, b: o.b }; }
 if (opt.hid){   // --hid N：第一層換成 N 個神經元、隨機初始化（網路大一點，看是不是容量不夠才學不進去）
   let RS2 = 11; const rn = () => { RS2 ^= RS2 << 13; RS2 >>>= 0; RS2 ^= RS2 >>> 17; RS2 ^= RS2 << 5; RS2 >>>= 0; return RS2 / 4294967296 * 2 - 1; };
   const H = +opt.hid, mk = (n, m, sc) => ({ n, m, w: Float32Array.from({ length: n * m }, () => rn() * sc), b: new Float32Array(m) });
   L = [mk(NIN, H, Math.sqrt(6 / 40)), mk(H, 32, Math.sqrt(6 / H)), { n: 32, m: 1, w: new Float32Array(32), b: new Float32Array(1) }]; }
 const fwd = (d, a, acts) => {
   const L0 = L[0], h = new Float32Array(L0.m);
-  for (let j = 0; j < L0.m; j++){ const off = j * NIN; let s = L0.b[j]; for (let k = 0; k < 37; k++) if (d[k]) s += L0.w[off + k] * d[k]; for (const k of a) s += L0.w[off + k]; h[j] = s > 0 ? s : 0; }
+  for (let j = 0; j < L0.m; j++){ const off = j * NIN; let s = L0.b[j]; for (let k = 0; k < DN; k++) if (d[k]) s += L0.w[off + k] * d[k]; for (const k of a) s += L0.w[off + k]; h[j] = s > 0 ? s : 0; }
   acts.push(h); let x = h;
   for (let li = 1; li < L.length; li++){ const { n, m, w, b } = L[li], o = new Float32Array(m);
     for (let j = 0; j < m; j++){ let s = b[j]; const off = j * n; for (let k = 0; k < n; k++) s += w[off + k] * x[k]; o[j] = li < L.length - 1 ? (s > 0 ? s : 0) : s; } x = o; acts.push(x); }
@@ -91,7 +104,7 @@ for (let ep = 0; ep < +opt.epochs; ep++){
           for (let j = 0; j < mm; j++){ const dj = delta[j]; if (!dj) continue; gb[li][j] += dj; const off = j * nn; for (let q = 0; q < nn; q++){ gw[li][off + q] += dj * a[q]; nd[q] += dj * w[off + q]; } }
           for (let q = 0; q < nn; q++) if (a[q] <= 0) nd[q] = 0; delta = nd; }
         const d = s.den[k], ac = s.act[k];
-        for (let j = 0; j < L[0].m; j++){ const dj = delta[j]; if (!dj) continue; gb[0][j] += dj; const off = j * NIN; for (let q = 0; q < 37; q++) if (d[q]) gw[0][off + q] += dj * d[q]; for (const q of ac) gw[0][off + q] += dj; }
+        for (let j = 0; j < L[0].m; j++){ const dj = delta[j]; if (!dj) continue; gb[0][j] += dj; const off = j * NIN; for (let q = 0; q < DN; q++) if (d[q]) gw[0][off + q] += dj * d[q]; for (const q of ac) gw[0][off + q] += dj; }
       }
     }
     step++; const c1 = 1 - b1 ** step, c2 = 1 - b2 ** step;
@@ -115,5 +128,5 @@ if (PURE){   // 有把握（網路給第一名的機率 ≥ p）就照網路，�
   for (const th of [0, .2, .3, .4, .5, .6, .7, .8]){ const on = rows.filter(r => r.p >= th), acc = on.filter(r => r.net).length / Math.max(1, on.length), all = rows.filter(r => r.p >= th ? r.net : r.rule).length / rows.length;
     gate.push({ th, cover: on.length / rows.length, acc, all }); console.log(`${th.toFixed(1)}   ${(on.length / rows.length * 100).toFixed(0)}%   ${(acc * 100).toFixed(1)}%   ${(all * 100).toFixed(1)}%`); }
 }
-fs.writeFileSync(opt.out, JSON.stringify({ v: 2, dist: true, k: K, clip: +opt.clip, ym: 0, ys: 1, layers: bestL, feat: NIN, samples: tr.length, style: { files: files.map(f => f.split('/').pop()), tau, baseTop1: base.top1, top1: fin.top1, pure: PURE, gate } }));
+fs.writeFileSync(opt.out, JSON.stringify({ v: 2, dist: true, k: K, clip: +opt.clip, ym: 0, ys: 1, layers: bestL, feat: NIN, ctx: CTX, top: TOPN, samples: tr.length, style: { files: files.map(f => f.split('/').pop()), tau, baseTop1: base.top1, top1: fin.top1, pure: PURE, gate } }));
 console.log(`存好 ${opt.out}：驗證集 top-1 ${(base.top1 * 100).toFixed(1)}% → ${(fin.top1 * 100).toFixed(1)}%`);
