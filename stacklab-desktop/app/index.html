@@ -12098,7 +12098,7 @@ function physStep(dt){
     }
     if (!fits({ ...active, y:active.y+1 })){
       if (!active.landed){ active.landed = true; sfxEv('land', 'hit'); }   // 官方：剛碰到地面（STATE_FLOOR）→ hit；離開地面後再落地會再響
-      lockTimer += dt;
+      if (!(DEMO && climb && climb.demo && !DEMO.plan)) lockTimer += dt;   // La bot 還在想（計畫還沒出來）：鎖定計時先停，不要讓方塊在出生點自己鎖下去
       let ld = climb && climb.custom ? Math.max(0, +climb.custom.lock || 0) * 1000 / 60 : +$('lockMs').value || 0;
       if (climb && (hasMod('gravity') || hasMod('freefall')))
         ld = (hasMod('freefall') ? ZEN_GRLD : ZEN_GLD)[floorOf(climb.alt).n] * 1000 / 60   // 官方 GLockDelay／GRLockDelay（frames）
@@ -17959,7 +17959,7 @@ function demoRequest(o, cb){
   if (!w){ const keep = LBW.depth; LBW.depth = 4; const r = lbDecide(o); LBW.depth = keep; cb(r); return; }
   const id = ++LBWK_id; LBWK_cb.set(id, r => cb(r === undefined ? lbDecide(o) : r));
   const shapes = {}; for (const t of [o.hold, ...o.q]) if (t && !PIECE_ORDER.includes(t) && SHAPES[t]) shapes[t] = SHAPES[t].map(st => st.map(c => c.slice()));
-  const PP = DEMO.ppsNow || DEMO.pps; w.postMessage({ id, W, depth: lbDepthFor(PP), budget: 1000 / PP * 0.4, timeLimit: PP > 3.2 ? 1000 / PP * lbTimeFracFor(PP) : 0, noBook: o.noBook || !!o.goal, goal: o.goal || null, ospin: !!(climb && climb.hearts), ready: 0, holes: [], pend: o.pend,
+  const PP = DEMO.ppsNow || DEMO.pps; w.postMessage({ id, W, depth: lbDepthFor(PP), budget: Math.max(45, 1000 / PP * 0.4), timeLimit: PP > 3.2 ? Math.max(45, 1000 / PP * lbTimeFracFor(PP)) : 0,   /* 每顆至少想 45ms：高 PPS 想不過來就慢一點，不要用沒想完的半套結果亂放 */ noBook: o.noBook || !!o.goal, goal: o.goal || null, ospin: !!(climb && climb.hearts), ready: 0, holes: [], pend: o.pend,
     lastType: null, bd: o.bd.buffer.slice(0), hold: o.hold || null, q: o.q.slice(), b2b: o.b2b, combo: o.combo, rules: o.rules, shapes });
 }
 // 決策 → 動作序列：[hold]、每個旋轉一步、左右／往下一步（連續往下合成一步）、最後硬降
@@ -17995,7 +17995,7 @@ function demoRules(types){
 }
 // 盤面上有垃圾（在挖）時，bot 的速度比設定的 PPS 快 0.5～1
 function botPpsNow(base, garb){ return garb ? base + 0.5 + Math.random() * 0.5 : base; }
-function demoReplan(){ if ((DEMO.retry = (DEMO.retry || 0) + 1) > 3) return false; DEMO.sid = -1; DEMO.plan = null; return true; }   // 同一顆最多重想 3 次
+function demoReplan(){ if ((DEMO.retry = (DEMO.retry || 0) + 1) > 6) return false; DEMO.sid = -1; DEMO.plan = null; return true; }   // 同一顆最多重想 6 次（盤面變了就停下來重想，想的時候方塊不會自己鎖）
 function demoTick(dt){
   if (!DEMO || !climb || !climb.demo || climb.over || climb.cd || !active) return;
   if (DEMO.sid !== spawnSeq){                                         // 新的一顆：要決策
@@ -18018,6 +18018,7 @@ function demoTick(dt){
     demoRequest(o, d => {
       if (!DEMO || DEMO.sid !== sid || !climb || !active) return;     // 算完時已經離開遊戲（回主選單）→ 丟掉
       if (d && d.held && (holdUsed || hasMod('nohold') || hasMod('ascetic'))){ o.hold = null; o.rules = { ...o.rules, noHold: true }; const keep = LBW.depth; LBW.depth = 4; d = lbDecide(o); LBW.depth = keep; }   // 不能 hold 卻想 hold：當場不准 hold 重想（以前是原地硬降＝自殺）
+      if (!d || !d.m){ const keep = LBW.depth; LBW.depth = 2; try { d = lbDecide({ ...o, deadline: 0 }); } finally { LBW.depth = keep; } }   // 時間內沒想出來：停下來用淺一點的搜尋再想一次，不要直接原地砸（以前會連續空放好幾顆）
       DEMO.plan = demoPlan(d, off, o.goal) || { acts:[{ k:'hard' }], i:0, t:0, next:0, gap:16, off, type: active.type };
       DEMO.plan.t = performance.now() - DEMO.slot;                       // 從這一拍開始算（想的時間也算進去；超前時是負的＝等一下）
       demoTick(0);                                                       // 算好就馬上照時間播（不用等下一幀）：高 PPS 時一幀能放好幾顆，不再被畫面幀數卡住
