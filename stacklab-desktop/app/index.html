@@ -6624,9 +6624,22 @@ function pieceCells(type, rot, cx, cy){
 // 官方 RenderPulsingInvisible（tetrio.js）：5 秒一循環，0–0.15 秒淡入、0.35 秒起 1 秒淡出，其餘時間全透明；
 //   剛放下的格子 alpha 另外 +(1 − 經過幀數/10)；垃圾格 alpha＝0.7＋0.3×o（一直看得到七成）
 function invPulse(){
+  const P = climb.rp;
+  if (P) return invPulseRp(P, false);
   const s = (climb.flash || 0) / 1000 % 5, i = s < .15 ? s / .15 : 1 - Math.min(1, Math.max(0, s - .35));
   const L = climb.invLock, fresh = L ? Math.max(0, 1 - (performance.now() - L.t) / (1000 / 6)) : 0;
   return { i, fresh, cells: L && fresh > 0 ? L.cells : null };
+}
+// 回放裡的 INVISIBLE／EXILE（官方 RenderPulsingInvisible／RenderInvisible 的 display_replay 分支）：
+//   藏起來的方塊不是完全看不到，透明度＝0.4＋0.6×原本的值（最暗也有 40%）；暫停或播完 → 全部看得到
+//   INVISIBLE：每 5 秒閃一次（照那一局的時間算），剛放下的那顆 10 幀內淡掉；垃圾再套 0.7＋0.3×
+//   EXILE：剛放下的那顆 25 幀內淡掉；垃圾行從上往下 1、0.66、0.32、0
+function invPulseRp(P, ex){
+  const s = (climb.elapsed || 0) / 1000 % 5, i = s < .15 ? s / .15 : 1 - Math.min(1, Math.max(0, s - .35));
+  const L = P.inv, fresh = L ? Math.max(0, 1 - (P.t - L.t) / (ex ? 25000 / 60 : 1000 / 6)) : 0;
+  const o = { i, fresh, cells: L && fresh > 0 ? L.cells : null, rp: true, full: !P.playing, ex };
+  if (ex){ const g = grid(), gy = new Int16Array(H).fill(-1); let n = 0; for (let y = 0; y < H; y++){ let has = false; for (let x = 0; x < W; x++) if (isGarb(g[y * W + x])){ has = true; break; } if (has) gy[y] = n++; } o.gy = gy; }
+  return o;
 }
 function renderBoard(c, board, o){
   syncVisible();
@@ -6641,7 +6654,11 @@ function renderBoard(c, board, o){
     const v = board[y*W+x], px = x*s, py = y*s;
     const P = o.invPulse, k = y * W + x;
     let al = 1;
-    if (P && v){ const a0 = Math.min(1, P.i + (P.cells && P.cells.has(k) ? P.fresh : 0)); al = v >= 8 ? .7 + .3 * a0 : a0; }   // 官方：垃圾 0.7＋0.3×a
+    if (P && v){
+      const fr = P.cells && P.cells.has(k) ? P.fresh : 0;
+      if (P.ex){ const a0 = P.full ? 1 : isGarb(v) ? Math.max(0, 1 - .34 * Math.max(0, P.gy[y])) : fr; al = .4 + .6 * a0; }   // 回放的 EXILE
+      else { let a0 = P.full ? 1 : Math.min(1, P.i + fr); if (P.rp) a0 = .4 + .6 * a0; al = v >= 8 ? .7 + .3 * a0 : a0; }   // 官方：垃圾 0.7＋0.3×a
+    }
     const hid = (o.invisible && v && v < 8) || al <= .01;           // INVISIBLE／EXILE：藏起來的格子連格線也要跟空格一樣，不然深色框會把形狀洩漏出來
     if (v && !hid){ if (al < 1){ c.save(); c.globalAlpha = al; drawCell(c, v, px, py, s); c.restore(); } else drawCell(c, v, px, py, s); }
     if (o.grid && !(o.noBufGrid && y < bufRows) && !(v && !hid && al >= 1)){      // 官方：格線只在空格上，方塊蓋在格線上面（以前方塊上也描一圈深色框，看起來像格線）
@@ -10013,11 +10030,12 @@ function drawFrame(){
   if (meFall && meFall.k > 0){ const py = H * cell; ctx.translate(0, py + meFall.dy); ctx.rotate(meFall.rot); ctx.translate(0, -py); dangerNow = true; }
   if (meFall && meFall.k > 1.2) ctx.globalAlpha = 0;
   const CA = climb && climb.clrAnim && climb.clrAnim.after === grid() ? climb.clrAnim : null;
-  const shown = exileView(CA ? CA.disp : showPreview ? clearRows(grid()).board : grid());
+  const exRp = !!(climb && climb.rp && hasMod('exile'));              // 回放的 EXILE：照官方用透明度（最暗 40%），不用黑行蓋掉
+  const shown0 = CA ? CA.disp : showPreview ? clearRows(grid()).board : grid(), shown = exRp ? shown0 : exileView(shown0);
   const skinned = boardSkinOn(), gen = genBoard(), genT = gen && genUnder(ctx);
   if (skinned){ drawSkinUnder(); genGrid(ctx); }
   renderBoard(ctx, shown, { scale:cell, grid:showGrid && !((gen || skinned) && genTex('gGrid')), buffer: mode !== 'sim', noBufGrid: mode === 'sim', transparent:skinned || genT, keepUnder:skinned || genT, frame:!skinned && !gen,   // 遊戲中照實機：盤面上方（出生區）不畫格線、不畫虛線
-    invisible: hasMod('exile'), invPulse: !hasMod('exile') && hasMod('invisible') ? invPulse() : null });
+    invisible: hasMod('exile') && !exRp, invPulse: exRp ? invPulseRp(climb.rp, true) : !hasMod('exile') && hasMod('invisible') ? invPulse() : null });
   if (CA && CA.tc && CA.quad && fxOn() && Math.floor((performance.now() - CA.t0) / TC_FRAME) % 4 === 0){   // 原版：一次消四行時畫面每 4 幀閃一下白
     ctx.save(); ctx.globalAlpha = .7; ctx.fillStyle = '#fff'; ctx.fillRect(0, (H - VISIBLE) * cell, W * cell, VISIBLE * cell); ctx.restore(); }
 
@@ -11685,7 +11703,13 @@ function rpRecTick(dt){
 }
 function rpApply(f){
   if (f.sw && (f.sw !== W || f.shh !== H)){ W = f.sw; H = f.shh; climb.vis = f.sv; frames = [new Uint8Array(W * H)]; fi = 0; syncVisible(); $('height').value = String(H); fit(); }   // 雪球：照那一幀的盤面大小
-  const g = grid(), now = performance.now(); if (f.g.length === g.length) g.set(f.g);
+  const g = grid(), now = performance.now();
+  if (f.g.length === g.length){
+    const P = climb.rp;                                              // INVISIBLE／EXILE 回放：記下剛放下的那顆（跟上一幀比，多出來 ≤6 格才算；垃圾進場整盤都會變，不算）
+    if (P && P.playing && !P.seeked){ const nw = []; for (let k = 0; k < g.length && nw.length <= 6; k++) if (f.g[k] && !g[k] && !isGarb(f.g[k])) nw.push(k); if (nw.length && nw.length <= 6) P.inv = { t: f.t, cells: new Set(nw) }; }
+    else if (P) P.inv = null;
+    g.set(f.g);
+  }
   active = f.a ? { type: f.a[0], rot: f.a[1], x: f.a[2], y: f.a[3], hy: f.a[3] } : null;
   holdType = f.h; holdUsed = f.hu; queue = f.q.slice(); combo = f.c; b2b = f.b; Object.assign(climb, f.st);
   for (const k of RP_OBJ) if (f.st && f.st[k]) climb[k] = JSON.parse(JSON.stringify(f.st[k]));   // 每幀拿一份新的，回放畫面改到它也不會弄壞錄影
