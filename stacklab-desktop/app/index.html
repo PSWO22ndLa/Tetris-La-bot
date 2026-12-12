@@ -8217,8 +8217,12 @@ function lbEvalB(b){
   // 第二口（以上）深井：主井以外的欄若比兩側都低 ≥3 格，只能靠 I 填、常常兩條溝一起長高把自己疊死（使用者回報）→ 依深度平方扣分；權重 8 是所有項目裡最重的（使用者：最不該疊出這種東西）
   let well2 = 0; for (let x = 0; x < W; x++){ if (x === wx && !LB_R.poly) continue;   // 五／六連塊：主井也算（沒有 I 可以收）
     const d = Math.min(x ? h[x - 1] : 99, x < W - 1 ? h[x + 1] : 99) - h[x]; if (d >= 3) well2 += (d - 2) * (d - 2); }
+  // wellG：井對準最上面那層垃圾的洞（垃圾＝底部連續「只缺一格」的行）→ 疊上去的東西消掉後，I 直接插進垃圾打 Quad（icly 他們頂樓的打法；bot 原本的井跟垃圾洞沒關係，只能單消一行行挖）
+  let wellG = 0;
+  if (w.wellG){ let y = BOT_H - 1, gx = -1, run = 0; while (y >= 0 && lbPop(b[y]) === W - 1){ const hx = 31 - Math.clz32(~b[y] & full); if (gx < 0 || hx === gx){ gx = hx; run++; } else { gx = hx; run = 1; } y--; }
+    if (run && gx === wx){ let open = true; for (let yy = y; yy >= 0; yy--) if (b[yy] >> gx & 1){ open = false; break; } if (open) wellG = Math.min(4, run); } }
   return -w.holes * holes - w.cover * cover - w.bump * bump - w.rowT * rowT - w.sum * sum - w.danger * danger * danger - (w.pillar || 0) * pillar - (w.well2 || 0) * well2
-    + (danger < 4 ? w.well * well : 0) + (danger < 3 ? w.tsd * lbTsdB(b, h) : 0) + (danger < 4 && w.tst ? w.tst * lbTstB(b) : 0) + (danger < 3 && w.tstPot ? w.tstPot * lbTstPotB(b) : 0);
+    + (w.wellG || 0) * wellG + (danger < 4 ? w.well * well : 0) + (danger < 3 ? w.tsd * lbTsdB(b, h) : 0) + (danger < 4 && w.tst ? w.tst * lbTstB(b) : 0) + (danger < 3 && w.tstPot ? w.tstPot * lbTstPotB(b) : 0);
 }
 // ── 開局庫：LB_BOOK = [{ name, slots:[{ p, ck, cells }], cellT: Int8Array(盤面索引 → 方塊值，0 = 不屬於這個開局) }]
 let LB_BOOK = null;
@@ -15547,7 +15551,7 @@ function climbInsert(lines, wound, fresh, plan){
     let P = 0;                                                       // 疲勞的永久行永遠在最底：新垃圾插在它們上面
     const stuckRow = wound === 'perm' ? null : wound ? (v => v === 10) : (v => v === 10 || v === 9);   // 永久行最底、Wound 在它上面、普通垃圾再上面（Wound 跟永久行一樣不會被往上推）
     if (stuckRow) while (P < H && g.subarray((H - 1 - P) * W, (H - P) * W).every(stuckRow)) P++;
-    g.copyWithin(0, W, (H - P) * W);
+    g.copyWithin(0, W, (H - P) * W); climb.risen = (climb.risen || 0) + 1;   // 盤面往上推了一行：La bot 還在想／正在走的路線要跟著往上移（見 demoOff）
     const base = (H-1-P)*W;
     for (let x=0; x<W; x++) g[base+x] = wound === 'perm' ? 10 : wound ? 9 : 8;
     if (!wound){
@@ -18099,6 +18103,11 @@ function demoRules(types){
 // 盤面上有垃圾（在挖）時，bot 的速度比設定的 PPS 快 0.5～1
 function botPpsNow(base, garb){ return garb ? base + 0.5 + Math.random() * 0.5 : base; }
 function demoReplan(){ if ((DEMO.retry = (DEMO.retry || 0) + 1) > 6) return false; DEMO.sid = -1; DEMO.plan = null; return true; }   // 同一顆最多重想 6 次（盤面變了就停下來重想，想的時候方塊不會自己鎖）
+// La bot 的路線是照「想的那一刻」的盤面算的。真實時間裡要想 ~100ms，這段時間垃圾還在一行一行長上來（整個盤面往上推）
+//   → 以前照舊的座標走，目標格子被垃圾佔掉 → 一直重想、重想到上限就原地硬降；快轉測試（想的時間＝0）整局 0.89、從沒死，
+//   加 130ms 延遲就 6 局全死在 2000–3100m。盤面整塊往上推不會改變相對形狀，所以路線也整塊往上移就好
+function demoOff(P){ return P.off + ((climb && climb.risen) || 0) - (P.risen0 || 0); }
+function demoSetP(st, P){ const of = demoOff(P); return demoSet(st, of, P.type) || (of !== P.off && demoSet(st, P.off, P.type)); }   // 出生點附近往上移可能超出盤面 → 退回原座標
 function demoTick(dt){
   if (!DEMO || !climb || !climb.demo || climb.over || climb.cd || !active) return;
   if (DEMO.sid !== spawnSeq){                                         // 新的一顆：要決策
@@ -18110,7 +18119,7 @@ function demoTick(dt){
     if (DEMO.slot == null){ DEMO.slot = now; DEMO.slotPc = pc; }
     else if (DEMO.slotPc !== pc){ DEMO.slotPc = pc; DEMO.slot = Math.max(DEMO.slot + T, now - T * 2); }   // 固定節拍：每顆一格 T，落後就追（最多追 2 顆的量）、超前就等
     DEMO.sid = spawnSeq; DEMO.plan = null;
-    const sid = spawnSeq, { bd, off } = demoBoard();
+    const sid = spawnSeq, { bd, off } = demoBoard(), risen0 = climb.risen || 0, pend0 = climbPending();   // risen0：想之前盤面被推過幾行
     const o = { bd, hold: holdType || null, q: [active.type, ...queue], bag: [], b2b, combo, noBook: (climb.pieces || 0) > 0, pend: climbPending() };
     o.rules = demoRules([o.hold, ...o.q]);
     let top0 = 0; while (top0 < BOT_H && !bd.subarray(top0 * W, top0 * W + W).some(v => v)) top0++;
@@ -18120,9 +18129,13 @@ function demoTick(dt){
     if (o.rules.poly) o.q = o.q.slice(0, Math.max(1, nextShown() + 1));   // 五連塊：只看得到的那幾顆（不要讓它用 7-bag 亂補）
     demoRequest(o, d => {
       if (!DEMO || DEMO.sid !== sid || !climb || !active) return;     // 算完時已經離開遊戲（回主選單）→ 丟掉
+      // 想的這段時間（真實時間 ~100ms）裡垃圾長上來、或排隊的垃圾變了 → 照新的盤面重想（同一顆最多 2 次）
+      //   快轉測試：bot 想的時間 0 → 整局 0.89、6 局都活；想 130ms 照舊盤面放 → 6 局全死；想完用最新盤面 → 6 局死 1
+      if (((climb.risen || 0) !== risen0 || climbPending() !== pend0) && (DEMO.fresh = (DEMO.fresh || 0) + 1) <= 2){ DEMO.sid = -2; return; }
+      DEMO.fresh = 0;
       if (d && d.held && (holdUsed || hasMod('nohold') || hasMod('ascetic'))){ o.hold = null; o.rules = { ...o.rules, noHold: true }; const keep = LBW.depth; LBW.depth = 4; d = lbDecide(o); LBW.depth = keep; }   // 不能 hold 卻想 hold：當場不准 hold 重想（以前是原地硬降＝自殺）
       if (!d || !d.m){ const keep = LBW.depth; LBW.depth = 2; try { d = lbDecide({ ...o, deadline: 0 }); } finally { LBW.depth = keep; } }   // 時間內沒想出來：停下來用淺一點的搜尋再想一次，不要直接原地砸（以前會連續空放好幾顆）
-      DEMO.plan = demoPlan(d, off, o.goal) || { acts:[{ k:'hard' }], i:0, t:0, next:0, gap:16, off, type: active.type };
+      DEMO.plan = demoPlan(d, off, o.goal) || { acts:[{ k:'hard' }], i:0, t:0, next:0, gap:16, off, type: active.type }; DEMO.plan.risen0 = risen0;
       DEMO.plan.t = performance.now() - DEMO.slot;                       // 從這一拍開始算（想的時間也算進去；超前時是負的＝等一下）
       demoTick(0);                                                       // 算好就馬上照時間播（不用等下一幀）：高 PPS 時一幀能放好幾顆，不再被畫面幀數卡住
     });
@@ -18133,10 +18146,10 @@ function demoTick(dt){
     const A = P.acts[P.i++]; P.next += P.gap;
     if (A.k === 'hold'){ doHold(); DEMO.sid = spawnSeq; if (!active) return; continue; }   // hold 會生成新的一顆：計數跟上，不重新決策
     if (A.k === 'rot'){
-      if (!demoSet(A.from, P.off, P.type)){ if (demoReplan()) return; A.k = 'hard'; A.to = null; }   // 盤面變了（垃圾進場）：重想，不要原地砸
-      else { rotate(A.dir); if (active.rot !== A.to.r || active.x !== A.to.x || active.y !== A.to.y - P.off){ if (demoSet(A.to, P.off, P.type)) lastWasRotation = true; } continue; }
+      if (!demoSetP(A.from, P)){ if (demoReplan()) return; A.k = 'hard'; A.to = null; }   // 盤面變了（垃圾進場）：重想，不要原地砸
+      else { rotate(A.dir); const of = demoOff(P); if (active.rot !== A.to.r || active.x !== A.to.x || active.y !== A.to.y - of){ if (demoSetP(A.to, P)) lastWasRotation = true; } continue; }
     }
-    if (A.k === 'pos' || A.k === 'down'){ const ok = demoSet(A.to, P.off, P.type); if (ok && A.k === 'pos' && sfxOpt('move')) sfxEv('move', 'move', 0.8); if (ok) lastWasRotation = false; if (!ok){ if (demoReplan()) return; P.i = P.acts.length - 1; } continue; }
+    if (A.k === 'pos' || A.k === 'down'){ const ok = demoSetP(A.to, P); if (ok && A.k === 'pos' && sfxOpt('move')) sfxEv('move', 'move', 0.8); if (ok) lastWasRotation = false; if (!ok){ if (demoReplan()) return; P.i = P.acts.length - 1; } continue; }
     if (A.k === 'hard'){
       // 落後在追進度時，兩次硬降之間至少隔半拍（最快只有設定 PPS 的 2 倍）：手機上想得慢會落後，以前追的時候一瞬間連放好幾顆
       if (performance.now() - (DEMO.lastDrop ?? -1e9) < 500 / (DEMO.ppsNow || DEMO.pps)){ P.i--; P.next -= P.gap; return; }
