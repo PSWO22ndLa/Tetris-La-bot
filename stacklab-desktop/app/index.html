@@ -8193,7 +8193,7 @@ function lbEvalPolyB(b){
   const hgt = BOT_H - top, danger = Math.max(0, hgt + (LB_R.hpad || 0) + (LB_R.pend || 0) - (w.pSafe || 11));
   return -(w.pRowT || 3.2) * rowT - (w.pColT || 9.35) * colT - (w.pHoles || 7.9) * holes - (w.pRowsH || 0) * rowsH - (w.pWells || 3.4) * wells - (w.pDanger || 4) * danger * danger;
 }
-let LB_RELCAP = 1e9;
+let LB_RELCAP = 1e9, LB_RISE = 0, LB_RISEH = 0;   // LB_RISE：鎖下後馬上會長上來的垃圾行數（滾動中＋已經可以進場的），搜尋裡沒消行就把它推上來
 function lbEvalB(b){
   if (LB_R.poly && LBW.pRowT) return lbEvalPolyB(b);
   const full = (1 << W) - 1, h = LB_H, topY = LB_TOP, wall = (1 << (W + 1)) | 1, tm = (1 << (W + 1)) - 1;
@@ -8879,7 +8879,7 @@ function lbDecide(o){
     const keep = {}; for (const k in LBW_G){ keep[k] = LBW[k]; LBW[k] = LBW_G[k]; }
     o._gw = true; try { return lbDecide(o); } finally { Object.assign(LBW, keep); o._gw = false; }
   }
-  LB_R = { ...(o.rules || {}), pend: Math.min(12, o.pend || 0) };
+  LB_R = { ...(o.rules || {}), pend: Math.min(12, Math.max(0, (o.pend || 0) - (o.rise || 0))) };   // 馬上會長上來的那幾行搜尋裡已經推上盤面了（LB_RISE），危險分數不要再算一次
   botFill(o);
   if (!LB_BOOK && typeof lbBuildBook === 'function') lbBuildBook();
   lbTables();
@@ -8896,6 +8896,7 @@ function lbDecide(o){
   //   （icly／mii／5han 的回放：沒事時接到 100–300，被垃圾壓著才放；之前固定到 20 就放不像他們）
   { let t = 0; for (let k = 0; k < o.bd.length; k++) if (o.bd[k]){ t = BOT_H - ((k / W) | 0); break; }
     LB_RELCAP = LBW.relAt ? (LBW.relH ? (t + (LB_R.hpad || 0) + (LB_R.pend || 0) >= LBW.relH ? LBW.relAt : 1e9) : LBW.relAt) : 1e9; }
+  LB_RISE = G ? 0 : Math.max(0, o.rise | 0); LB_RISEH = Math.max(0, Math.min(W - 1, o.riseHole | 0));
   let gN0 = 0; for (let y = BOT_H - 1; y >= 0; y--){ let g = false; for (let x = 0; x < W; x++) if (o.bd[y * W + x] === 8){ g = true; break; } if (g) gN0++; else break; }
   LB_DIRS = G && G.id === 'e_ccw12' ? [3] : [1, 3, 2]; LB_OSPIN = !!o.ospin;
   let rootTop = 0; while (rootTop < BOT_H && !o.bd.subarray(rootTop * W, rootTop * W + W).some(v => v)) rootTop++;
@@ -8903,7 +8904,7 @@ function lbDecide(o){
   if (o.setups && !LB_SETUPS && typeof lbBuildSetups === 'function') lbBuildSetups();
   const SU = !G && o.setups && LBW.suF && (o.pend || 0) <= 3 && rootTop >= 10 ? lbSetupAnchor(lbToBits(o.bd), o.setupKey) : null;   // 複合結構：垃圾快進來、疊太高就先不蓋
   o.setupOut = SU && !SU.done ? SU.k : null;
-  const root = { bd: lbToBits(o.bd), hold: o.hold || null, q: o.q.slice(), st: { b2b: o.b2b ?? -1, combo: o.combo ?? -1, la: LB_R.la || null, ls: LB_R.ls || null }, acc: 0, first: null, gN: gN0, lastT: o.lastType || null };
+  const root = { bd: lbToBits(o.bd), hold: o.hold || null, q: o.q.slice(), st: { b2b: o.b2b ?? -1, combo: o.combo ?? -1, la: LB_R.la || null, ls: LB_R.ls || null }, acc: 0, first: null, gN: gN0, lastT: o.lastType || null, ri: 0 };
   let layer = [root];
   const qN = Math.min(LBW.depth, o.q.length), depthN = qN + (LB_QX && qN === o.q.length && (o.hold || o.q.length > 1) ? 1 : 0);   // 照 fusion 的 quiescence：NEXT 用完後，B2B／combo 進行中的盤面再用 HOLD 那顆多看一步
   for (let depth = 0; depth < depthN; depth++){
@@ -8973,6 +8974,19 @@ function lbDecide(o){
             for (const k of m.cells){ const y = (k / W) | 0, x = k % W; if (y < 0) continue;
               rew += SU.Fa[y] >> x & 1 ? (LBW.suF || 2) : SU.Ea[y] >> x & 1 ? -(LBW.suE || 8) : -(LBW.suO || 0.4); }
           }
+          // 垃圾會長上來：攻擊先抵銷，沒消行就把可以進場的垃圾推上來（每顆最多 8 行，洞照目前的洞位）
+          let ri = s.ri || 0;
+          if (LB_RISE > ri){
+            ri += Math.min(atk, LB_RISE - ri);
+            if (!r.n && LB_RISE > ri){
+              const k = Math.min(8, LB_RISE - ri), pm = BOT_H - (LB_R.perm || 0); let dead = false;
+              for (let y = 0; y < k; y++) if (r.b[y]){ dead = true; break; }
+              if (dead) continue;                                      // 被垃圾頂出去
+              const b = r.b.slice(); for (let y = 0; y < pm - k; y++) b[y] = r.b[y + k];
+              const row = ((1 << W) - 1) & ~(1 << LB_RISEH); for (let y = pm - k; y < pm; y++) b[y] = row;
+              r.b = b; ri += k;
+            }
+          }
           // 同盤面＋同 HOLD 只留分數高的那個（不同順序放出一樣的盤面很常見，留著會把 beam 塞滿）
           let h1 = 0, h2 = 7; for (let y = 0; y < BOT_H; y++){ h1 = (Math.imul(h1, 31) + r.b[y]) | 0; h2 = (Math.imul(h2, 1000003) ^ r.b[y]) | 0; }
           const acc = s.acc + rew, la = st.la || '';
@@ -8980,7 +8994,7 @@ function lbDecide(o){
           if (bucket){ for (let i = 0; i < bucket.length; i++){ const c = bucket[i]; if (c.k2 === h2 && c.hold === op.hold && c.kb === st.b2b && c.kl === la){ old = c; break; } } }
           else seen.set(h1, bucket = []);
           if (old){ if (acc > old.acc){ old.score += acc - old.acc; old.acc = acc; old.st = st; old.first = s.first || { m, held: op.held, atk }; } continue; }
-          const child = { k2: h2, kb: st.b2b, kl: la, bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type };
+          const child = { k2: h2, kb: st.b2b, kl: la, bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type, ri };
           child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LB_RELCAP) - 3)) + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
           bucket.push(child); next.push(child);
         }
@@ -9082,7 +9096,7 @@ function lbWorker(){
   try {
     lbBuildBook();
     const fns = [lbAscK, lbEvalPolyB, lbTables, lbPop, lbToBits, lbFlat, lbFitsB, lbSpinB, lbKicks, lbKicks0, lbMovesB, lbPlaceB, comboAttack, lbAttack, lbHolesB, lbTsdB, lbTstB, lbTstPotB, lbEvalB, lbFeatB, lbPolFeat, lbPolicy, lbNNv, lbNNv2, LB_NN_LEAF, lbSetupAnchor, lbSetupPlan, lbMidBookMove, rootTop0, lbPcMove, lbBookMove, lbGoalRew, lbGoalPot, lbTmplScore, lbTmplAnchor, lbComboPot, lbGoalEval, lbOHover, lbDecide].map(f => f.toString()).join('\n');
-    const src = `let W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK, LB_NN = null, LB_POL = null, LB_RELCAP = 1e9, LB_QX = true, LBT = null, PER = 8, LB_R = {}; const LB_ASCK = {}; const LB_KC = {}; const lbSx = ${lbSx.toString()}; let LB_DIRS = [1, 3, 2], LB_OSPIN = false; const LB_GW = ${LB_GW}, LB_GPOT = ${JSON.stringify(LB_GPOT)}, LB_TMPL = ${JSON.stringify(LB_TMPL)}, LB_SETUPS = ${JSON.stringify(lbBuildSetups() || [])}, LB_MIDBOOK = ${JSON.stringify(lbBuildMidBook() || [])}, LB_GTMPL = ${JSON.stringify(LB_GTMPL)}, LBW_G = ${JSON.stringify(LBW_G)}, LBW_P = ${JSON.stringify(LBW_P)}, LBW_PD = ${JSON.stringify(LBW_PD)}; function botFill(){}
+    const src = `let W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK, LB_NN = null, LB_POL = null, LB_RELCAP = 1e9, LB_RISE = 0, LB_RISEH = 0, LB_QX = true, LBT = null, PER = 8, LB_R = {}; const LB_ASCK = {}; const LB_KC = {}; const lbSx = ${lbSx.toString()}; let LB_DIRS = [1, 3, 2], LB_OSPIN = false; const LB_GW = ${LB_GW}, LB_GPOT = ${JSON.stringify(LB_GPOT)}, LB_TMPL = ${JSON.stringify(LB_TMPL)}, LB_SETUPS = ${JSON.stringify(lbBuildSetups() || [])}, LB_MIDBOOK = ${JSON.stringify(lbBuildMidBook() || [])}, LB_GTMPL = ${JSON.stringify(LB_GTMPL)}, LBW_G = ${JSON.stringify(LBW_G)}, LBW_P = ${JSON.stringify(LBW_P)}, LBW_PD = ${JSON.stringify(LBW_PD)}; function botFill(){}
 const LB_SEEN = new Uint32Array(8192), LB_Q = new Int32Array(8192); let LB_GEN = 0; const LB_H = new Int32Array(32), LB_TOP = new Int32Array(32), LB_HH = new Int32Array(32), LB_TSTC = new Map(), LB_FH = new Int32Array(32), LB_FT = new Int32Array(32), LB_NN_PO = 'IJLOSTZ';
 const lbOccB = ${lbOccB.toString()};
 ${fns}
@@ -9095,7 +9109,7 @@ onmessage = e => { const d = e.data; if (d.init){ ({ W, BOT_H, SHAPES, KICK_JLST
   if (d.budget) LBW.beam = Math.max(8, Math.min(72, Math.round(d.budget / PER)));   /* 48→72：邊放邊想之後想的時間跟放方塊重疊；快轉測試頂樓每顆攻擊 0.85–0.89 → 0.95 */   /* 上限 40→48：離線對戰寬度 32–48 每顆攻擊 0.90–0.98（寬度 8 只有 0.80） */
   if (d.rules && d.rules.poly) LBW.beam = Math.max(LBW.beam, 24);   // 活動方塊：beam 12→24 存活率差很多（bench：150 顆內頂死 5/6 → 0/6）
   const t0 = performance.now();
-  const r = lbDecide({ deadline: d.timeLimit ? t0 + d.timeLimit : 0, bd: new Uint8Array(d.bd), hold: d.hold, q: d.q, bag: [], b2b: d.b2b, combo: d.combo, noBook: d.noBook, goal: d.goal, lastType: d.lastType, ospin: d.ospin, ready: d.ready, holes: d.holes, pend: d.pend, rules: d.rules || null, setups: d.setups, setupKey: d.setupKey, midBook: d.midBook, book: d.book });
+  const r = lbDecide({ deadline: d.timeLimit ? t0 + d.timeLimit : 0, bd: new Uint8Array(d.bd), hold: d.hold, q: d.q, bag: [], b2b: d.b2b, combo: d.combo, noBook: d.noBook, goal: d.goal, lastType: d.lastType, ospin: d.ospin, ready: d.ready, holes: d.holes, pend: d.pend, rise: d.rise, riseHole: d.riseHole, rules: d.rules || null, setups: d.setups, setupKey: d.setupKey, midBook: d.midBook, book: d.book });
   if (r && !r.book && !r.pc) PER = PER * 0.7 + 0.3 * Math.max(1, (performance.now() - t0) / LBW.beam);
   postMessage({ id: d.id, r: r ? { bw: LBW.beam, ms: performance.now() - t0, m: r.m, held: r.held, pol: !!r.pol, book: r.book || null, hover: r.hover || 0 } : null }); };`;
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -18082,7 +18096,7 @@ function demoRequest(o, cb){
   const id = ++LBWK_id; LBWK_cb.set(id, r => cb(r === undefined ? lbDecide(o) : r));
   const shapes = {}; for (const t of [o.hold, ...o.q]) if (t && !PIECE_ORDER.includes(t) && SHAPES[t]) shapes[t] = SHAPES[t].map(st => st.map(c => c.slice()));
   const PP = DEMO.ppsNow || DEMO.pps; w.postMessage({ id, W, depth: lbDepthFor(PP), budget: Math.max(PP > 12 ? 25 : 45, 1000 / PP * (PP > 12 ? 0.65 : 0.85)), timeLimit: PP > 3.2 ? Math.max(PP > 12 ? 25 : 45, 1000 / PP * lbTimeFracFor(PP)) : 0,   /* 每顆至少想 45ms：高 PPS 想不過來就慢一點，不要用沒想完的半套結果亂放 */ noBook: o.noBook || !!o.goal, goal: o.goal || null, ospin: !!(climb && climb.hearts), ready: 0, holes: [], pend: o.pend,
-    lastType: null, bd: o.bd.buffer.slice(0), hold: o.hold || null, q: o.q.slice(), b2b: o.b2b, combo: o.combo, rules: o.rules, shapes });
+    lastType: null, bd: o.bd.buffer.slice(0), hold: o.hold || null, q: o.q.slice(), b2b: o.b2b, combo: o.combo, pend: o.pend || 0, rise: o.rise || 0, riseHole: o.riseHole || 0, rules: o.rules, shapes });
 }
 // 決策 → 動作序列：[hold]、每個旋轉一步、左右／往下一步（連續往下合成一步）、最後硬降
 function demoPlan(d, off, goal){
@@ -18123,6 +18137,14 @@ function demoReplan(){ if ((DEMO.retry = (DEMO.retry || 0) + 1) > 6) return fals
 //   加 130ms 延遲就 6 局全死在 2000–3100m。盤面整塊往上推不會改變相對形狀，所以路線也整塊往上移就好
 function demoOff(P){ return P.off + ((climb && climb.risen) || 0) - (P.risen0 || 0); }
 function demoSetP(st, P){ const of = demoOff(P); return demoSet(st, of, P.type) || (of !== P.off && demoSet(st, P.off, P.type)); }   // 出生點附近往上移可能超出盤面 → 退回原座標
+// 鎖下後馬上會長上來的垃圾：正在滾的＋已經過了等待時間的（快轉測試：搜尋裡不推垃圾，頂樓排隊 9 行時還在往上疊、5 顆內被頂死）
+function demoRise(){
+  if (!climb) return { rise: 0, riseHole: 0 };
+  const del = climbGarbPhase().all, now = performance.now();
+  let n = (climb.rolling || []).reduce((a, r) => a + r.n, 0);
+  for (const g of climb.pending || []){ if (now - g.t < del) break; n += g.lines; }
+  return { rise: n, riseHole: climb.hole | 0 };
+}
 // 邊放邊想：拿「這顆照計畫放下去之後」的盤面先算下一顆（O-Spin 懸空、任務模式、五連塊不做）
 function demoPrethink(o, d){
   DEMO.pre = null;
@@ -18134,7 +18156,7 @@ function demoPrethink(o, d){
   let r, atk = 0; const st = { b2b: o.b2b, combo: o.combo };
   try { r = lbPlace(o.bd, d.m); const spA = LB_R.allspin && d.m.type !== 'T' && d.m.spin ? 2 : d.m.spin; atk = lbAttack(r.n, spA, st, r.pc, 0); } finally { LB_R = keep; }
   if (r.b.subarray(0, W * 2).some(v => v)) return;                    // 放完快頂死：不要預想
-  const o2 = { bd: r.b, hold: o.rules && o.rules.noHold ? null : hold || null, q, bag: [], b2b: st.b2b, combo: st.combo, noBook: true, pend: Math.max(0, (o.pend || 0) - atk), rules: o.rules };
+  const o2 = { bd: r.b, hold: o.rules && o.rules.noHold ? null : hold || null, q, bag: [], b2b: st.b2b, combo: st.combo, noBook: true, pend: Math.max(0, (o.pend || 0) - atk), rise: Math.max(0, (o.rise || 0) - atk), riseHole: o.riseHole, rules: o.rules };
   const pre = { o: o2, done: false, d: null, wait: null }; DEMO.pre = pre;
   demoRequest(o2, x => { pre.done = true; pre.d = x; if (pre.wait){ const f = pre.wait; pre.wait = null; f(x); } });
 }
@@ -18173,7 +18195,7 @@ function demoTick(dt){
     else if (DEMO.slotPc !== pc){ DEMO.slotPc = pc; DEMO.slot = Math.max(DEMO.slot + T, now - T * 2); }   // 固定節拍：每顆一格 T，落後就追（最多追 2 顆的量）、超前就等
     DEMO.sid = spawnSeq; DEMO.plan = null;
     const sid = spawnSeq, { bd, off } = demoBoard(), risen0 = climb.risen || 0, pend0 = climbPending();   // risen0：想之前盤面被推過幾行
-    const o = { bd, hold: holdType || null, q: [active.type, ...queue], bag: [], b2b, combo, noBook: (climb.pieces || 0) > 0, pend: climbPending() };
+    const o = { bd, hold: holdType || null, q: [active.type, ...queue], bag: [], b2b, combo, noBook: (climb.pieces || 0) > 0, pend: climbPending(), ...demoRise() };
     o.rules = demoRules([o.hold, ...o.q]);
     let top0 = 0; while (top0 < BOT_H && !bd.subarray(top0 * W, top0 * W + W).some(v => v)) top0++;
     o.goal = (climb.dTrial || climb.dTask) && top0 >= 11 ? duoGoal(climb.dTrial || climb.dTask) : null;   // DEATH F5 的試煉：跟 Duo 復活任務同一套任務模式；疊太高（剩不到 11 行空間）先求生
