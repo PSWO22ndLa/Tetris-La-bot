@@ -178,7 +178,7 @@ function lbTstPotB(b){
   }
   return best;
 }
-let LB_RELCAP = 1e9;
+let LB_RELCAP = 1e9, LB_RISE = 0, LB_RISEH = 0;   // LB_RISE：鎖下後馬上會長上來的垃圾行數，搜尋裡沒消行就把它推上來（跟網站同一套）
 function lbEvalB(b){
   const full = (1 << W) - 1, h = LB_H, topY = LB_TOP, wall = (1 << (W + 1)) | 1, tm = (1 << (W + 1)) - 1;
   h.fill(0); let seen = 0, holes = 0, cover = 0, rowT = 0;
@@ -697,7 +697,7 @@ function lbDecide(o){
     const keep = {}; for (const k in LBW_G){ keep[k] = LBW[k]; LBW[k] = LBW_G[k]; }
     o._gw = true; try { return lbDecide(o); } finally { Object.assign(LBW, keep); o._gw = false; }
   }
-  LB_R = { ...(o.rules || {}), pend: Math.min(12, o.pend || 0) };
+  LB_R = { ...(o.rules || {}), pend: Math.min(12, Math.max(0, (o.pend || 0) - (o.rise || 0))) };   // 推上盤面的那幾行危險分數不再算一次
   botFill(o);
   if (!LB_BOOK && typeof lbBuildBook === 'function') lbBuildBook();
   lbTables();
@@ -712,6 +712,7 @@ function lbDecide(o){
   //   relH 有設：只有「現在有壓力」（堆疊高度＋排隊中的垃圾 ≥ relH）才套用 relAt，沒壓力就一直接下去（icly／mii／5han 都是這樣：沒事接到 100–300，被壓才放）
   { let t = 0; for (let k = 0; k < o.bd.length; k++) if (o.bd[k]){ t = BOT_H - ((k / W) | 0); break; }
     LB_RELCAP = LBW.relAt ? (LBW.relH ? (t + (LB_R.hpad || 0) + (LB_R.pend || 0) >= LBW.relH ? LBW.relAt : 1e9) : LBW.relAt) : 1e9; }
+  LB_RISE = G ? 0 : Math.max(0, o.rise | 0); LB_RISEH = Math.max(0, Math.min(W - 1, o.riseHole | 0));
   let gN0 = 0; for (let y = BOT_H - 1; y >= 0; y--){ let g = false; for (let x = 0; x < W; x++) if (o.bd[y * W + x] === 8){ g = true; break; } if (g) gN0++; else break; }
   LB_DIRS = G && G.id === 'e_ccw12' ? [3] : [1, 3, 2]; LB_OSPIN = !!o.ospin;
   let rootTop = 0; while (rootTop < BOT_H && !o.bd.subarray(rootTop * W, rootTop * W + W).some(v => v)) rootTop++;
@@ -719,7 +720,7 @@ function lbDecide(o){
   if (o.setups && !LB_SETUPS && typeof lbBuildSetups === 'function') lbBuildSetups();
   const SU = !G && o.setups && LBW.suF && (o.pend || 0) <= 3 && rootTop >= 10 ? lbSetupAnchor(lbToBits(o.bd), o.setupKey) : null;   // 複合結構：垃圾快進來、疊太高就先不蓋
   o.setupOut = SU && !SU.done ? SU.k : null;
-  const root = { bd: lbToBits(o.bd), hold: o.hold || null, q: o.q.slice(), st: { b2b: o.b2b ?? -1, combo: o.combo ?? -1, la: LB_R.la || null, ls: LB_R.ls || null }, acc: 0, first: null, gN: gN0, lastT: o.lastType || null };
+  const root = { bd: lbToBits(o.bd), hold: o.hold || null, q: o.q.slice(), st: { b2b: o.b2b ?? -1, combo: o.combo ?? -1, la: LB_R.la || null, ls: LB_R.ls || null }, acc: 0, first: null, gN: gN0, lastT: o.lastType || null , ri: 0 };
   let layer = [root];
   const qN = Math.min(LBW.depth, o.q.length), depthN = qN + (LB_QX && qN === o.q.length && (o.hold || o.q.length > 1) ? 1 : 0);   // 照 fusion 的 quiescence：NEXT 用完後，B2B／combo 進行中的盤面再用 HOLD 那顆多看一步
   for (let depth = 0; depth < depthN; depth++){
@@ -784,6 +785,19 @@ function lbDecide(o){
             for (const k of m.cells){ const y = (k / W) | 0, x = k % W; if (y < 0) continue;
               rew += SU.Fa[y] >> x & 1 ? (LBW.suF || 2) : SU.Ea[y] >> x & 1 ? -(LBW.suE || 8) : -(LBW.suO || 0.4); }
           }
+          // 垃圾會長上來：攻擊先抵銷，沒消行就把可以進場的垃圾推上來（每顆最多 8 行，洞照目前的洞位）
+          let ri = s.ri || 0;
+          if (LB_RISE > ri){
+            ri += Math.min(atk, LB_RISE - ri);
+            if (!r.n && LB_RISE > ri){
+              const k = Math.min(8, LB_RISE - ri), pm = BOT_H - (LB_R.perm || 0); let dead = false;
+              for (let y = 0; y < k; y++) if (r.b[y]){ dead = true; break; }
+              if (dead) continue;
+              const b = r.b.slice(); for (let y = 0; y < pm - k; y++) b[y] = r.b[y + k];
+              const row = ((1 << W) - 1) & ~(1 << LB_RISEH); for (let y = pm - k; y < pm; y++) b[y] = row;
+              r.b = b; ri += k;
+            }
+          }
           // 同盤面＋同 HOLD 只留分數高的那個（不同順序放出一樣的盤面很常見，留著會把 beam 塞滿）
           let h1 = 0, h2 = 7; for (let y = 0; y < BOT_H; y++){ h1 = (Math.imul(h1, 31) + r.b[y]) | 0; h2 = (Math.imul(h2, 1000003) ^ r.b[y]) | 0; }
           const acc = s.acc + rew, la = st.la || '';
@@ -791,7 +805,7 @@ function lbDecide(o){
           if (bucket){ for (let i = 0; i < bucket.length; i++){ const c = bucket[i]; if (c.k2 === h2 && c.hold === op.hold && c.kb === st.b2b && c.kl === la){ old = c; break; } } }
           else seen.set(h1, bucket = []);
           if (old){ if (acc > old.acc){ old.score += acc - old.acc; old.acc = acc; old.st = st; old.first = s.first || { m, held: op.held, atk }; } continue; }
-          const child = { k2: h2, kb: st.b2b, kl: la, bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type };
+          const child = { k2: h2, kb: st.b2b, kl: la, bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type , ri };
           child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LB_RELCAP) - 3)) + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
           bucket.push(child); next.push(child);
         }
