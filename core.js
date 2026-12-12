@@ -200,8 +200,12 @@ function lbEvalB(b){
   const px = wx === 1 ? 0 : wx === W - 2 ? W - 1 : -1, pillar = px >= 0 ? Math.max(0, Math.min(6, h[px] - h[wx])) : 0;
   // 第二口（以上）深井：主井以外的欄若比兩側都低 ≥3 格，只能靠 I 填、常常兩條溝一起長高把自己疊死（使用者回報）→ 依深度平方扣分；權重 8 是所有項目裡最重的（使用者：最不該疊出這種東西）
   let well2 = 0; for (let x = 0; x < W; x++){ if (x === wx) continue; const d = Math.min(x ? h[x - 1] : 99, x < W - 1 ? h[x + 1] : 99) - h[x]; if (d >= 3) well2 += (d - 2) * (d - 2); }
+  // wellG：井對準最上面那層垃圾的洞（垃圾＝底部連續「只缺一格」的行）→ 疊上去的東西消掉後，I 直接插進垃圾打 Quad（icly 他們頂樓的打法；bot 原本的井跟垃圾洞沒關係，只能單消一行行挖）
+  let wellG = 0;
+  if (w.wellG){ let y = BOT_H - 1, gx = -1, run = 0; while (y >= 0 && lbPop(b[y]) === W - 1){ const hx = 31 - Math.clz32(~b[y] & full); if (gx < 0 || hx === gx){ gx = hx; run++; } else { gx = hx; run = 1; } y--; }
+    if (run && gx === wx){ let open = true; for (let yy = y; yy >= 0; yy--) if (b[yy] >> gx & 1){ open = false; break; } if (open) wellG = Math.min(4, run); } }
   return -w.holes * holes - w.cover * cover - w.bump * bump - w.rowT * rowT - w.sum * sum - w.danger * danger * danger - (w.pillar || 0) * pillar - (w.well2 || 0) * well2
-    + (danger < 4 ? w.well * well : 0) + (danger < 3 ? w.tsd * lbTsdB(b, h) : 0) + (danger < 4 && w.tst ? w.tst * lbTstB(b) : 0) + (danger < 3 && w.tstPot ? w.tstPot * lbTstPotB(b) : 0);
+    + (w.wellG || 0) * wellG + (danger < 4 ? w.well * well : 0) + (danger < 3 ? w.tsd * lbTsdB(b, h) : 0) + (danger < 4 && w.tst ? w.tst * lbTstB(b) : 0) + (danger < 3 && w.tstPot ? w.tstPot * lbTstPotB(b) : 0);
 }
 function lbFeatB(b, st){
   const full = (1 << W) - 1, h = LB_FH, topY = LB_FT, wall = (1 << (W + 1)) | 1, tm = (1 << (W + 1)) - 1;
