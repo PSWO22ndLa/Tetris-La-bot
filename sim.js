@@ -22,7 +22,7 @@ function qpPick(mean){ const lo = qpMean(QP_LO), a = Math.max(0, Math.min(1, (me
 const EPS = +(args.eps || 0), B2BR = +(args.b2br ?? .5);
 const GAMMA = +(args.gamma || .95), DEATH = +(args.death || 40);
 const feats = [], targets = [], DIST = args.dist === '1';   // dist=1：v3 蒸餾資料（目標＝這一手搜尋找到的最佳分數，不看之後的運氣）
-const stats = []; const TALLY = {};
+const stats = []; const TALLY = {}, GST = { recv: 0, waves: 0, entered: 0, entries: 0 };
 for (let g = 0; g < games; g++){
   const L = +(args.lmin || .6) + rnd() * +(args.lrange || 1.8);                                  // 這局的垃圾壓力
   let bd = new Uint8Array(W * BH), hold = null, q = [], bag = [], b2b = -1, combo = -1, pending = [], hole = (rnd() * W) | 0, nextWave = 6 + rnd() * 10 / L;
@@ -32,7 +32,8 @@ for (let g = 0; g < games; g++){
   for (; pieces < cap; pieces++){
     fill();
     const pend = pending.reduce((a, p) => a + p.n, 0);
-    let d = C.lbDecide({ bd, hold, q: q.slice(0, 6), bag: [], b2b, combo, noBook: true, pend, rules: args.hpad ? { hpad: +args.hpad } : null });   // hpad=4：跟網站一樣（20 行可用）
+    { let t = 0; while (t < BH && !bd.subarray(t * W, t * W + W).some(v => v)) t++; const hh = BH - t, pp = Math.min(12, pend); GST.dn = (GST.dn || 0) + 1; GST.ps = (GST.ps || 0) + pp; GST.hs = (GST.hs || 0) + hh; if (pp > 0) GST.p0 = (GST.p0 || 0) + 1; if (hh + 4 + pp - 10 >= 3) GST.dg = (GST.dg || 0) + 1; }
+    let d = C.lbDecide({ bd, hold, q: q.slice(0, +(args.ql || 6)), bag: [], b2b, combo, noBook: true, pend, rules: args.hpad ? { hpad: +args.hpad } : null });   // hpad=4：跟網站一樣（20 行可用）
     if (DIST && d && C.lastV != null && isFinite(C.lastV)){ const bits = C.lbToBits(bd); feats.push({ f: Array.from(C.lbFeatB(bits, { b2b, combo }), v => +v.toFixed(4)), b: Array.from(bits), h: hold ? 'IJLOSTZ'.indexOf(hold) : -1 }); targets.push(+(C.lastV - C.evalBase(bits, { b2b, combo })).toFixed(3)); dIdx.push([targets.length - 1, pieces]); }   // 殘差：搜尋值 − 規則版靜態評分
     if (d && EPS && rnd() < EPS){ C.lbTables(); const ms = [...C.lbMovesB(C.lbToBits(bd), q[0]).values()]; if (ms.length) d = { m: ms[(rnd() * ms.length) | 0], held: false }; }   // 探索：偶爾亂放，讓資料涵蓋爛盤面
     if (!d){ dead = true; break; }
@@ -52,11 +53,11 @@ for (let g = 0; g < games; g++){
       while (room > 0 && pending.length && pending[0].d <= 0){ const p = pending[0], n = Math.min(room, p.n);
         for (let i = 0; i < n; i++){ for (let x = 0; x < W; x++) if (bd[x]){ dead = true; } if (dead) break;
           bd.copyWithin(0, W); if (GM < 0 ? rnd() < .2 : p.fresh ? rnd() < (p.gm ?? GM) : rnd() < (p.gi ?? GI)){ let h2 = (rnd() * (W - 1)) | 0; if (GM >= 0 && h2 >= hole) h2++; hole = GM < 0 ? (rnd() * W) | 0 : h2; } p.fresh = false; for (let x = 0; x < W; x++) bd[(BH - 1) * W + x] = x === hole ? 0 : 8; }
-        if (dead) break; p.n -= n; room -= n; if (!p.n) pending.shift(); } }
+        if (dead) break; GST.entered += n; GST.entries++; p.n -= n; room -= n; if (!p.n) pending.shift(); } }
     if (dead) break;
     let spawnBlocked = false; for (let y = 0; y < 4 && !spawnBlocked; y++) for (let x = 3; x < 7; x++) if (bd[y * W + x]){ spawnBlocked = true; break; }
     if (spawnBlocked){ dead = true; break; }
-    if (QP != null){ if (--nextWave <= 0){ const g = RAMP ? qpRamp(pieces) : qpTop(QP); nextWave += 60 * PPS / g.wpm * (0.5 + rnd()); pending.push({ n: qpPick(g.mean), d: 2 + ((rnd() * 3) | 0), fresh: true, gm: g.gm, gi: g.gi }); } }
+    if (QP != null){ if (--nextWave <= 0){ const g = RAMP ? qpRamp(pieces) : qpTop(QP); nextWave += 60 * PPS / g.wpm * (0.5 + rnd()); { const wn = qpPick(g.mean); GST.recv += wn; GST.waves++; pending.push({ n: wn, d: 2 + ((rnd() * 3) | 0), fresh: true, gm: g.gm, gi: g.gi }); } } }
     else if (--nextWave <= 0){ nextWave = (3 + rnd() * 9) / L; let n = 1 + Math.floor(-Math.log(rnd() + 1e-9) * 1.6 * L); if (rnd() < .08 * L) n += 5 + ((rnd() * 5) | 0); pending.push({ n: Math.min(n, 14), d: 2 + ((rnd() * 3) | 0), fresh: true }); }
   }
   // 目標：之後的折扣攻擊（不含這手），死掉扣 DEATH
@@ -69,6 +70,6 @@ for (let g = 0; g < games; g++){
   stats.push({ stored: Math.max(0, b2b - 3), maxB, brk, avgB: nClr ? sumB / nClr : 0, L: +L.toFixed(2), pieces, sent, app: +(sent / Math.max(1, pieces)).toFixed(3), dead, ms: Date.now() - t0 });
 }
 const surv = stats.reduce((a, s) => a + s.pieces, 0) / stats.length, app = stats.reduce((a, s) => a + s.sent, 0) / Math.max(1, stats.reduce((a, s) => a + s.pieces, 0));
-if (args.tally){ const P = stats.reduce((a, s) => a + s.pieces, 0); console.error(Object.entries(TALLY).sort((a, b) => b[1][1] - a[1][1]).map(([k, v]) => `${k}:${(v[0] / P * 100).toFixed(1)}/${(v[1] / P).toFixed(2)}`).join(' ')); }
+if (args.tally){ const P = stats.reduce((a, s) => a + s.pieces, 0); console.error(`decisions: avg pend ${(GST.ps / GST.dn).toFixed(2)}, pend>0 ${(GST.p0 / GST.dn * 100).toFixed(0)}%, avg height ${(GST.hs / GST.dn).toFixed(1)}, danger>=3 ${(GST.dg / GST.dn * 100).toFixed(0)}%`); console.error(`garbage /100pc: recv ${(GST.recv / P * 100).toFixed(1)} in ${(GST.waves / P * 100).toFixed(1)} waves, entered ${(GST.entered / P * 100).toFixed(1)} in ${(GST.entries / P * 100).toFixed(1)} entries`); console.error(Object.entries(TALLY).sort((a, b) => b[1][1] - a[1][1]).map(([k, v]) => `${k}:${(v[0] / P * 100).toFixed(1)}/${(v[1] / P).toFixed(2)}`).join(' ')); }
 console.log(JSON.stringify({ games, avgPieces: +surv.toFixed(1), app: +app.toFixed(3), appPot: +((stats.reduce((a, s) => a + s.sent + s.stored, 0)) / Math.max(1, stats.reduce((a, s) => a + s.pieces, 0))).toFixed(3), deaths: stats.filter(s => s.dead).length, maxB2B: Math.max(...stats.map(s => s.maxB)), avgB2B: +(stats.reduce((a, s) => a + s.avgB, 0) / stats.length).toFixed(2), breaks3: stats.reduce((a, s) => a + s.brk, 0), msPerPiece: +(stats.reduce((a, s) => a + s.ms, 0) / stats.reduce((a, s) => a + s.pieces, 0)).toFixed(1) }));
 if (out) require('fs').writeFileSync(out, JSON.stringify({ X: feats, y: targets, stats }));
