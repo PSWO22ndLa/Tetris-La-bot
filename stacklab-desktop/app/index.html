@@ -1391,6 +1391,8 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   .oob_modal p{ margin:.2em 0; font-size:1.1em; font-weight:500; }
   .oob_modal p.modal_also{ font-size:1em; color:#666; }
   .oob_modal p.modal_warning{ font-size:1em; color:#f22; background-color:#faa; border-radius:3px; padding:.5em; margin:0 -.5em; }
+  .oob_modal p.modal_warning.modal_info{ color:#1d4a7a; background-color:#cfe4fa; }   /* 查 TETR.IO 中的進度訊息（不是錯誤） */
+  .oob_button_full.busy{ opacity:.5; pointer-events:none; }
   .oob_modal p.modal_warning.hidden{ display:none; }
   .oob_modal .oob_button_full{ margin:.2em -.5em -.5em; font-size:2em; padding:.25em .5em .1em; text-align:center; background-color:#ccc; border-radius:0 0 3px 3px; cursor:pointer; transition:background-color .3s; user-select:none; }
   .oob_modal .oob_button_full:hover{ background-color:#aaa; }
@@ -3692,9 +3694,9 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
       <div class="preform_item"><h1 id="preform_hours_entry"></h1><p>hours played</p></div>
     </div>
     <h1>welcome to STACK LAB</h1>
-    <p class="modal_also">accounts live on this device only: no password, no server. each username keeps its own records, replays, progress and settings.</p>
+    <p class="modal_also">usernames are checked against TETR.IO (public TETRA CHANNEL data): no password. your progress here stays on this device.</p>
     <hr>
-    <p>enter a username to join, or leave it blank to get a random one</p>
+    <p>enter your TETR.IO username to bring your records over, or leave it blank to play as a guest</p>
     <form onsubmit="return false"><input type="text" placeholder="USERNAME" id="entry_username" autocomplete="username" class="usernamelike" maxlength="16" spellcheck="false" autocapitalize="characters"></form>
     <div class="oob_known" id="entry_known"></div>
     <p class="modal_warning hidden" id="entry_error"></p>
@@ -19102,7 +19104,7 @@ function acctLogout(){
   location.reload();
 }
 // 用 username 加入。空白＝匿名；已有的帳號＝切過去；新名字＝匿名進度直接變成這個帳號（官方「註冊」同義），否則開新帳號
-function acctJoin(raw){
+function acctJoin(raw, init){
   const n = String(raw || '').trim().toUpperCase(), r = acctReg(), p = loadProfile();
   if (!n){ acctJoined(); return ''; }
   if (n.length < 3 || n.length > 16 || /[^A-Z0-9_-]/.test(n)) return 'username must be 3–16 characters: A-Z 0-9 - _';
@@ -19112,7 +19114,7 @@ function acctJoin(raw){
   if (r.cur && !isAnon(p.name)){ if (!acctPack(r.cur)) return 'storage is full: could not switch accounts'; r.list[r.cur] = { t: Date.now() }; acctWipe(); }
   else if (known) acctWipe();                                              // 匿名進度不留（官方登入別的帳號時匿名資料也不會帶過去）
   if (known){ if (!acctUnpack(n)) return 'could not load that account'; }
-  else { const q = (r.cur && !isAnon(p.name)) ? profDefault() : p; q.name = n; try { store.set(PROF_KEY, JSON.stringify(q)); } catch(e){} }
+  else { const q = (r.cur && !isAnon(p.name)) ? profDefault() : p; q.name = n; if (init){ try { init(q); } catch(e){} q.name = n; } try { store.set(PROF_KEY, JSON.stringify(q)); } catch(e){} }   // init：新帳號先把 TETR.IO 的資料寫進去
   r.cur = n; r.list[n] = { t: Date.now() }; acctRegSave(r); acctJoined();
   location.reload(); return null;                                          // null＝正在重新載入
 }
@@ -19128,10 +19130,31 @@ function acctGate(){
   const hrs = ((p.tot && p.tot.secs) || 0) / 3600;
   for (const k of ['entry', 'return']){ $('preform_players_' + k).textContent = names.length; $('preform_games_' + k).textContent = games; $('preform_hours_' + k).textContent = hrs < 10 ? hrs.toFixed(1) : Math.round(hrs); }
   const done = () => { show(null); renderProfileChip(); };
-  const join = () => { const err = acctJoin($('entry_username').value); if (err === null) return; if (err){ $('entry_error').textContent = err; $('entry_error').classList.remove('hidden'); return; } done(); };
+  // 打名字 → 先去 TETRA CHANNEL 查這個 TETR.IO 帳號：有 → 把它的資料搬過來當這裡的帳號；沒有這個名字 → 不能登入
+  //   空白＝匿名（照舊）；這台裝置上已經有的帳號 → 直接切過去、不覆蓋進度（查得到網路時一樣要確認帳號存在；連不上才放行）
+  const msg = (t, err) => { const e = $('entry_error'); e.textContent = t; e.classList.toggle('hidden', !t); e.classList.toggle('modal_info', !err); };
+  let busy = false;
+  const join = async () => {
+    if (busy) return;
+    const n = String($('entry_username').value || '').trim().toUpperCase();
+    const fin = err => { if (err === null) return; if (err){ msg(err, true); return; } done(); };
+    if (!n) return fin(acctJoin(''));
+    if (n.length < 3 || n.length > 16 || /[^A-Z0-9_-]/.test(n)) return msg('username must be 3–16 characters: A-Z 0-9 - _', true);
+    if (isAnon(n)) return msg("you can't use ANON as your name", true);
+    const reg = acctReg(), known = n === loadProfile().name || (!!reg.list[n] && !!localStorage.getItem(ACCT_PRE + n));
+    busy = true; $('entry_button').classList.add('busy'); msg('looking up ' + n + ' on TETR.IO…', false);
+    let data = null, fail = null;
+    try { data = known ? { user: await chGet('users/' + encodeURIComponent(n.toLowerCase())) } : await chFetchUser(n.toLowerCase(), k => msg('found ' + n + ' — importing ' + ({ '40l': '40 LINES', blitz: 'BLITZ', zenith: 'QUICK PLAY', zenithex: 'EXPERT QUICK PLAY', league: 'TETRA LEAGUE' })[k] + '…', false)); }
+    catch(e){ fail = e; }
+    busy = false; $('entry_button').classList.remove('busy');
+    if (fail && fail.api) return msg('there is no TETR.IO account named ' + n, true);
+    if (fail && !known) return msg('could not reach TETR.IO to check that name — try again', true);
+    const nm = data ? String(data.user.username).toUpperCase().slice(0, 16) : n;
+    fin(acctJoin(nm, data && data.sum ? q => chApplyUser(q, data.user, data.sum) : null));
+  };
   $('entry_button').onclick = join;
   $('entry_username').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter'){ e.preventDefault(); join(); } };
-  $('entry_username').oninput = () => $('entry_error').classList.add('hidden');
+  $('entry_username').oninput = () => { if (!busy) $('entry_error').classList.add('hidden'); };
   $('entry_known').innerHTML = names.map(n => `<span>${n.replace(/[<>&]/g, '')}</span>`).join('');
   $('entry_known').onclick = e => { if (e.target.tagName === 'SPAN'){ $('entry_username').value = e.target.textContent; join(); } };
   $('return_button').onclick = () => { acctJoined(); done(); };
@@ -19152,7 +19175,9 @@ $('profName').onchange = () => {
   if (n === p.name){ $('profName').value = p.name; return; }
   const err = checkName(n);
   if (err){ notice(err); $('profName').value = p.name; return; }
-  p.name = n; saveProfile(p); renderProfile(); notice('NAME CHANGED TO ' + n);
+  $('profName').value = p.name; notice('CHECKING ' + n + ' ON TETR.IO…');   // 改名也一樣：要是 TETR.IO 上有的名字
+  chGet('users/' + encodeURIComponent(n.toLowerCase())).then(u => { const q = loadProfile(); q.name = String(u.username).toUpperCase().slice(0, 16); saveProfile(q); renderProfile(); notice('NAME CHANGED TO ' + q.name); },
+    e => notice(e.api ? 'THERE IS NO TETR.IO ACCOUNT NAMED ' + n : 'COULD NOT REACH TETR.IO TO CHECK THAT NAME'));
 };
 $('profAv').onclick = async () => {
   const file = await pickImage(); if (!file) return;
@@ -19358,27 +19383,19 @@ async function chGet(path){
 }
 const recStats = d => (d && d.record && d.record.results && d.record.results.stats) || null;
 const zAlt = rec => { const st = rec && rec.results && rec.results.stats; return st ? +((st.zenith && st.zenith.altitude) ?? st.altitude ?? 0) : 0; };
-async function linkTetrio(){
-  const name = await uiPrompt('LINK TETR.IO ACCOUNT', '', { ok: 'FETCH', placeholder: 'username', msg: 'Your TETR.IO username. Records are read from TETRA CHANNEL (public data).' });
-  if (name === null) return;
-  const u = String(name).trim().toLowerCase();
-  if (!/^[a-z0-9_-]{3,16}$/.test(u)){ notice('INVALID USERNAME'); return; }
-  notice('FETCHING ' + u.toUpperCase() + '…');
-  let user, sum = {};
-  try {
-    user = await chGet('users/' + encodeURIComponent(u));
-    for (const k of ['40l', 'blitz', 'zenith', 'zenithex', 'league']){
-      try { sum[k] = await chGet('users/' + encodeURIComponent(u) + '/summaries/' + k); } catch(e){ sum[k] = null; }
-      await new Promise(r => setTimeout(r, 350));                      // API 建議每秒約一次
-    }
-  } catch(e){
-    if (e.api){ notice('TETR.IO: ' + String(e.message).toUpperCase()); return; }
-    uiDialog({ title: 'COULD NOT REACH TETR.IO', msg: 'The browser could not load TETRA CHANNEL data (blocked or offline).\n\nIf you host this page yourself, add this rewrite to vercel.json:\n{ "source": "/tch/:path*", "destination": "https://ch.tetr.io/api/:path*" }', ok: 'OK', cancel: null });
-    return;
+// 抓一個 TETR.IO 帳號的公開資料（使用者＋五種成績）。找不到 → 丟出 e.api；連不上 → 丟出一般錯誤
+async function chFetchUser(u, step){
+  const user = await chGet('users/' + encodeURIComponent(u)), sum = {};
+  for (const k of ['40l', 'blitz', 'zenith', 'zenithex', 'league']){
+    if (step) step(k);
+    try { sum[k] = await chGet('users/' + encodeURIComponent(u) + '/summaries/' + k); } catch(e){ sum[k] = null; }
+    await new Promise(r => setTimeout(r, 350));                      // API 建議每秒約一次
   }
-  const L = sum.league || {};
-  if (!(await uiConfirm(`Link TETR.IO account ${user.username.toUpperCase()}?\nYour name, level, records and Tetra League rating here will be replaced with this account's. Back up first if you want to keep them.`, { title: 'LINK TETR.IO', ok: 'LINK', danger: true }))) return;
-  const p = loadProfile(), D = 86400000, now = Date.now(), T = t => { const v = Date.parse(t); return isNaN(v) ? now : v; };
+  return { user, sum };
+}
+// 把抓到的資料寫進帳號 p（名字、等級、紀錄、TL 分數）
+function chApplyUser(p, user, sum){
+  const L = sum.league || {}, now = Date.now(), T = t => { const v = Date.parse(t); return isNaN(v) ? now : v; };
   p.name = user.username.toUpperCase().slice(0, 16);
   if (user.ts) p.joined = T(user.ts);
   if (user.xp >= 0) p.xp = Math.round(user.xp);
@@ -19405,6 +19422,22 @@ async function linkTetrio(){
   if (exb > 0){ p.qp.exBest = exb; p.qp.exFloor = floorOf(exb).n; p.qp.exBestAt = T((ZX.best && ZX.best.record || ZX.record).ts); addTop('exqp', exb, p.qp.exBestAt); }
   p.recent.sort((a, b) => b.t - a.t); p.recent = p.recent.slice(0, 60);
   p.tio = { user: user.username, id: user._id, at: now, tr: L.tr ?? -1, rank: L.rank || '', vs: L.vs || 0, apm: L.apm || 0, pps: L.pps || 0, country: user.country || null };
+  return p;
+}
+async function linkTetrio(){
+  const name = await uiPrompt('LINK TETR.IO ACCOUNT', '', { ok: 'FETCH', placeholder: 'username', msg: 'Your TETR.IO username. Records are read from TETRA CHANNEL (public data).' });
+  if (name === null) return;
+  const u = String(name).trim().toLowerCase();
+  if (!/^[a-z0-9_-]{3,16}$/.test(u)){ notice('INVALID USERNAME'); return; }
+  notice('FETCHING ' + u.toUpperCase() + '…');
+  let user, sum;
+  try { ({ user, sum } = await chFetchUser(u)); } catch(e){
+    if (e.api){ notice('TETR.IO: ' + String(e.message).toUpperCase()); return; }
+    uiDialog({ title: 'COULD NOT REACH TETR.IO', msg: 'The browser could not load TETRA CHANNEL data (blocked or offline).\n\nIf you host this page yourself, add this rewrite to vercel.json:\n{ "source": "/tch/:path*", "destination": "https://ch.tetr.io/api/:path*" }', ok: 'OK', cancel: null });
+    return;
+  }
+  if (!(await uiConfirm(`Link TETR.IO account ${user.username.toUpperCase()}?\nYour name, level, records and Tetra League rating here will be replaced with this account's. Back up first if you want to keep them.`, { title: 'LINK TETR.IO', ok: 'LINK', danger: true }))) return;
+  const p = chApplyUser(loadProfile(), user, sum);
   saveProfile(p); renderAccount(); notice('LINKED ' + user.username.toUpperCase());
 }
 $('acctTioLink').onclick = linkTetrio;
