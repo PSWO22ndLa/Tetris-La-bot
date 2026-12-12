@@ -18138,12 +18138,28 @@ function demoPrethink(o, d){
   const pre = { o: o2, done: false, d: null, wait: null }; DEMO.pre = pre;
   demoRequest(o2, x => { pre.done = true; pre.d = x; if (pre.wait){ const f = pre.wait; pre.wait = null; f(x); } });
 }
+// 回傳盤面被垃圾往上推了幾行（0＝完全一樣），對不上回傳 -1
+//   垃圾是一行一行滾進來的（Expert 一次整批）：鎖下後盤面常常已經被推上來幾行，只要「上面那段整個往上移 k 行、底下 k 行是垃圾」就還能用預想的答案（位置一起往上移 k 行）
 function demoPreMatch(a, b){
-  if (!a || (a.hold || null) !== (b.hold || null) || a.b2b !== b.b2b || a.combo !== b.combo) return false;   // 排隊垃圾數不比：盤面一樣就用（快轉測試寬鬆比對 APP 0.909，嚴格 0.888）
-  for (let i = 0; i < a.q.length; i++) if (a.q[i] !== b.q[i]) return false;
-  if (!!(a.rules && a.rules.noHold) !== !!(b.rules && b.rules.noHold)) return false;
-  for (let i = 0; i < a.bd.length; i++) if (!a.bd[i] !== !b.bd[i]) return false;
-  return true;
+  if (!a || (a.hold || null) !== (b.hold || null) || a.b2b !== b.b2b || a.combo !== b.combo) return -1;   // 排隊垃圾數不比：盤面一樣就用（快轉測試寬鬆比對 APP 0.909，嚴格 0.888）
+  for (let i = 0; i < a.q.length; i++) if (a.q[i] !== b.q[i]) return -1;
+  if (!!(a.rules && a.rules.noHold) !== !!(b.rules && b.rules.noHold)) return -1;
+  const N = a.bd.length;
+  for (let k = 0; k <= 10; k++){
+    const sh = k * W; let ok = true;
+    for (let i = sh; i < N && ok; i++) if (!a.bd[i] !== !b.bd[i - sh]) ok = false;   // 預想盤面第 y 行＝現在第 y−k 行
+    for (let i = 0; i < sh && ok; i++) if (a.bd[i]) ok = false;                         // 被推出頂端的不能有東西
+    for (let y = BOT_H - k; y < BOT_H && ok; y++){ let n = 0; for (let x = 0; x < W; x++) if (b.bd[y * W + x] === 8) n++; if (n < W - 2) ok = false; }   // 底下多出來的是垃圾行
+    if (ok) return k;
+  }
+  return -1;
+}
+// 預想的答案往上移 k 行；移完撞到東西或出界就不用
+function demoPreShift(d, k, bd){
+  if (!k || !d || !d.m) return d;
+  const cells = d.m.cells.map(c => c - k * W);
+  if (cells.some(c => c < 0 || bd[c])) return null;
+  return { ...d, m: { ...d.m, y: d.m.y - k, cells } };
 }
 function demoTick(dt){
   if (!DEMO || !climb || !climb.demo || climb.over || climb.cd || !active) return;
@@ -18179,7 +18195,8 @@ function demoTick(dt){
     };
     // 上一顆放的時候已經先想好這一顆：盤面／HOLD／NEXT／B2B／combo／排隊垃圾都跟預想的一樣就直接用（等於想的時間＝0），不一樣才重想
     const pre = DEMO.pre; DEMO.pre = null;
-    if (pre && demoPreMatch(pre.o, o)){ DEMO.preHit = (DEMO.preHit || 0) + 1; if (pre.done) got(pre.d); else pre.wait = got; }
+    const pk = pre ? demoPreMatch(pre.o, o) : -1, use = x => { const y = demoPreShift(x, pk, o.bd); if (y || !x) got(y); else { DEMO.preMiss = (DEMO.preMiss || 0) + 1; demoRequest(o, got); } };
+    if (pk >= 0){ DEMO.preHit = (DEMO.preHit || 0) + 1; if (pk) DEMO.preShift = (DEMO.preShift || 0) + 1; if (pre.done) use(pre.d); else pre.wait = use; }
     else { if (pre) DEMO.preMiss = (DEMO.preMiss || 0) + 1; demoRequest(o, got); }
   }
   const P = DEMO.plan; if (!P) return;
