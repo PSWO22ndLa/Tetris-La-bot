@@ -69,6 +69,6 @@ for (let g = 0; g < games; g++){
   stats.push({ stored: Math.max(0, b2b - 3), maxB, brk, avgB: nClr ? sumB / nClr : 0, L: +L.toFixed(2), pieces, sent, app: +(sent / Math.max(1, pieces)).toFixed(3), dead, ms: Date.now() - t0 });
 }
 const surv = stats.reduce((a, s) => a + s.pieces, 0) / stats.length, app = stats.reduce((a, s) => a + s.sent, 0) / Math.max(1, stats.reduce((a, s) => a + s.pieces, 0));
-{ const P = stats.reduce((a, s) => a + s.pieces, 0); console.error(Object.entries(TALLY).sort((a, b) => b[1][1] - a[1][1]).map(([k, v]) => `${k}:${(v[0] / P * 100).toFixed(1)}/${(v[1] / P).toFixed(2)}`).join(' ')); }
+if (args.tally){ const P = stats.reduce((a, s) => a + s.pieces, 0); console.error(Object.entries(TALLY).sort((a, b) => b[1][1] - a[1][1]).map(([k, v]) => `${k}:${(v[0] / P * 100).toFixed(1)}/${(v[1] / P).toFixed(2)}`).join(' ')); }
 console.log(JSON.stringify({ games, avgPieces: +surv.toFixed(1), app: +app.toFixed(3), appPot: +((stats.reduce((a, s) => a + s.sent + s.stored, 0)) / Math.max(1, stats.reduce((a, s) => a + s.pieces, 0))).toFixed(3), deaths: stats.filter(s => s.dead).length, maxB2B: Math.max(...stats.map(s => s.maxB)), avgB2B: +(stats.reduce((a, s) => a + s.avgB, 0) / stats.length).toFixed(2), breaks3: stats.reduce((a, s) => a + s.brk, 0), msPerPiece: +(stats.reduce((a, s) => a + s.ms, 0) / stats.reduce((a, s) => a + s.pieces, 0)).toFixed(1) }));
 if (out) require('fs').writeFileSync(out, JSON.stringify({ X: feats, y: targets, stats }));

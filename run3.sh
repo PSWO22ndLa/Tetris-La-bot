@@ -9,11 +9,17 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROUNDS=${ROUNDS:-6}; GAMES=${GAMES:-16}; P=${P:-$(nproc)}; BENCH=${BENCH:-32}
+# 對戰條件跟網站的 QP 一樣（2026-12-12 起）：
+#   qp=ramp：垃圾照 QP 的進度（前 2 分鐘 1→9 樓，之後頂樓越來越凶；每一波換洞、樓層越高波裡的洞越亂），數字是官方回放量出來的
+#   hpad=4 ：可用高度 20 行（網站的盤面）；beam=16：搜尋 4 倍快之後時間跟以前 beam 8 差不多
+#   cap=1200：要打到頂樓才學得到頂樓（F10 從第 516 顆開始）
+# 之前用的是自己編的垃圾（洞幾乎都在同一欄、一挖就是 Quad），練出來的網路沒看過頂樓的歪洞垃圾
+SIM="qp=ramp hpad=4 beam=16 depth=6 cap=${CAP:-1200}"
 mkdir -p data3 hist3
 score(){ bun -e "const s=JSON.parse(require('fs').readFileSync('$1','utf8'));console.log((s.avgPieces*(1+s.app)).toFixed(1))"; }   # 綜合分：存活×(1＋每顆攻擊)
 # 同一組垃圾（每輪換新種子）跑 BENCH 局，分兩個行程；輸出合併後的結果
 bench(){ local out=$1 seed=$2; shift 2; local h=$((BENCH / 2))
-  bun sim.js games=$h cap=500 seed=$seed beam=8 depth=6 "$@" > "$out.a" & bun sim.js games=$h cap=500 seed=$((seed + 7777)) beam=8 depth=6 "$@" > "$out.b" & wait
+  bun sim.js games=$h seed=$seed $SIM "$@" > "$out.a" & bun sim.js games=$h seed=$((seed + 7777)) $SIM "$@" > "$out.b" & wait
   bun -e "const f=require('fs'),a=JSON.parse(f.readFileSync('$out.a','utf8')),b=JSON.parse(f.readFileSync('$out.b','utf8')),n=a.games+b.games,p=(a.avgPieces*a.games+b.avgPieces*b.games)/n;
     f.writeFileSync('$out',JSON.stringify({games:n,avgPieces:+p.toFixed(1),app:+((a.app*a.avgPieces*a.games+b.app*b.avgPieces*b.games)/(p*n)).toFixed(3),deaths:a.deaths+b.deaths,maxB2B:Math.max(a.maxB2B,b.maxB2B)}))"; rm -f "$out.a" "$out.b"; }
 TEACH=""; [ -f nn3_best.json ] && TEACH="nn=nn3_best.json"
@@ -22,7 +28,7 @@ for r in $(seq 1 "$ROUNDS"); do
   tag=$(date +%Y%m%d_%H%M%S)
   echo "== 第 $r 輪：$P 個行程 × $GAMES 局（老師：${TEACH:-規則版}）"
   for p in $(seq 1 "$P"); do
-    bun sim.js games="$GAMES" cap=500 seed="$RANDOM$p" beam=8 depth=6 $TEACH dist=1 eps=0.04 out="data3/${tag}_$p.json" > /dev/null &
+    bun sim.js games="$GAMES" seed="$RANDOM$p" $SIM $TEACH dist=1 eps=0.04 out="data3/${tag}_$p.json" > /dev/null &
   done
   wait
   ls -1t data3/*.json | tail -n +41 | xargs -r rm -f                 # 保留最新 40 份
