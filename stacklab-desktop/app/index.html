@@ -9092,7 +9092,7 @@ onmessage = e => { const d = e.data; if (d.init){ ({ W, BOT_H, SHAPES, KICK_JLST
   if (d.W && d.W !== W){ W = d.W; LBT = null; } if (d.depth) LBW.depth = d.depth;
   if (d.shapes) for (const k in d.shapes){ if (!SHAPES[k]){ SHAPES[k] = d.shapes[k]; } }
   // 思考時間有多少就搜多寬：量上一次「每單位 beam 花幾 ms」，換算這次能開多寬（手機慢就自動變窄）
-  if (d.budget) LBW.beam = Math.max(8, Math.min(48, Math.round(d.budget / PER)));   /* 上限 40→48：離線對戰寬度 32–48 每顆攻擊 0.90–0.98（寬度 8 只有 0.80） */
+  if (d.budget) LBW.beam = Math.max(8, Math.min(72, Math.round(d.budget / PER)));   /* 48→72：邊放邊想之後想的時間跟放方塊重疊；快轉測試頂樓每顆攻擊 0.85–0.89 → 0.95 */   /* 上限 40→48：離線對戰寬度 32–48 每顆攻擊 0.90–0.98（寬度 8 只有 0.80） */
   if (d.rules && d.rules.poly) LBW.beam = Math.max(LBW.beam, 24);   // 活動方塊：beam 12→24 存活率差很多（bench：150 顆內頂死 5/6 → 0/6）
   const t0 = performance.now();
   const r = lbDecide({ deadline: d.timeLimit ? t0 + d.timeLimit : 0, bd: new Uint8Array(d.bd), hold: d.hold, q: d.q, bag: [], b2b: d.b2b, combo: d.combo, noBook: d.noBook, goal: d.goal, lastType: d.lastType, ospin: d.ospin, ready: d.ready, holes: d.holes, pend: d.pend, rules: d.rules || null, setups: d.setups, setupKey: d.setupKey, midBook: d.midBook, book: d.book });
@@ -9109,7 +9109,7 @@ onmessage = e => { const d = e.data; if (d.init){ ({ W, BOT_H, SHAPES, KICK_JLST
   return LBWK || null;
 }
 // 要一個決策：有 Worker 就非同步，沒有就當場算
-const lbDepthFor = pps => 6;   /* 快的時候也看 6 步，靠 timeLimit 截斷（實測 depth 4＋45ms 在有垃圾時 B2B 常斷） */ const lbTimeFracFor = pps => pps > 12 ? 0.3 : 0.8;   /* 12 PPS 以上：一幀約 16ms，想太久會拖到下一幀以後，實際 PPS 上不去 */                       // 快的時候最多看 4 步，另外有時間上限（timeLimit）：來不及就用算到的那一層   // 8–10 PPS 一顆只有 100–125ms：看 2 步（桌機實測 ~15ms、手機約 3 倍）
+const lbDepthFor = pps => 6;   /* 快的時候也看 6 步，靠 timeLimit 截斷（實測 depth 4＋45ms 在有垃圾時 B2B 常斷） */ const lbTimeFracFor = pps => pps > 12 ? 0.3 : 0.9;   /* 12 PPS 以上：一幀約 16ms，想太久會拖到下一幀以後，實際 PPS 上不去 */                       // 快的時候最多看 4 步，另外有時間上限（timeLimit）：來不及就用算到的那一層   // 8–10 PPS 一顆只有 100–125ms：看 2 步（桌機實測 ~15ms、手機約 3 倍）
 function lbPolyShapes(o){ const out = {}; for (const t of [o.hold, ...o.q]) if (t && !PIECE_ORDER.includes(t) && SHAPES[t]) out[t] = SHAPES[t].map(st => st.map(c => c.slice())); return out; }
 function lbRequest(o, cb){
   botFill(o);
@@ -18081,7 +18081,7 @@ function demoRequest(o, cb){
   if (!w){ const keep = LBW.depth; LBW.depth = 4; const r = lbDecide(o); LBW.depth = keep; cb(r); return; }
   const id = ++LBWK_id; LBWK_cb.set(id, r => cb(r === undefined ? lbDecide(o) : r));
   const shapes = {}; for (const t of [o.hold, ...o.q]) if (t && !PIECE_ORDER.includes(t) && SHAPES[t]) shapes[t] = SHAPES[t].map(st => st.map(c => c.slice()));
-  const PP = DEMO.ppsNow || DEMO.pps; w.postMessage({ id, W, depth: lbDepthFor(PP), budget: Math.max(PP > 12 ? 25 : 45, 1000 / PP * 0.65), timeLimit: PP > 3.2 ? Math.max(PP > 12 ? 25 : 45, 1000 / PP * lbTimeFracFor(PP)) : 0,   /* 每顆至少想 45ms：高 PPS 想不過來就慢一點，不要用沒想完的半套結果亂放 */ noBook: o.noBook || !!o.goal, goal: o.goal || null, ospin: !!(climb && climb.hearts), ready: 0, holes: [], pend: o.pend,
+  const PP = DEMO.ppsNow || DEMO.pps; w.postMessage({ id, W, depth: lbDepthFor(PP), budget: Math.max(PP > 12 ? 25 : 45, 1000 / PP * (PP > 12 ? 0.65 : 0.85)), timeLimit: PP > 3.2 ? Math.max(PP > 12 ? 25 : 45, 1000 / PP * lbTimeFracFor(PP)) : 0,   /* 每顆至少想 45ms：高 PPS 想不過來就慢一點，不要用沒想完的半套結果亂放 */ noBook: o.noBook || !!o.goal, goal: o.goal || null, ospin: !!(climb && climb.hearts), ready: 0, holes: [], pend: o.pend,
     lastType: null, bd: o.bd.buffer.slice(0), hold: o.hold || null, q: o.q.slice(), b2b: o.b2b, combo: o.combo, rules: o.rules, shapes });
 }
 // 決策 → 動作序列：[hold]、每個旋轉一步、左右／往下一步（連續往下合成一步）、最後硬降
