@@ -11,7 +11,10 @@ let S = seed0 * 2654435761 >>> 0; const rnd = () => { S ^= S << 13; S >>>= 0; S 
 Math.random = rnd;
 const GM = args.gm != null ? +args.gm : args.qp != null ? .75 : -1, GI = args.gi != null ? +args.gi : args.qp != null ? .3 : 0;   // 網站 qpMess：頂樓每一波 75% 換洞、波裡每一行 30% 換洞   // gm=1：跟 QP 一樣每一波垃圾換一個洞（同一波裡同一欄）；沒給＝舊的（每行 20% 換洞，幾乎都同一欄，太好挖）
 // qp=N：照網站 QP 頂樓的垃圾模型（官方回放量出來的）：N＝超過頂樓起點幾公尺（0／1350／2350／3350…），pps＝bot 的速度（垃圾是照時間來的）
-const QP = args.qp != null ? +args.qp : null, PPS = +(args.pps || 4.3);
+const RAMP = args.qp === 'ramp', QP = args.qp != null ? (RAMP ? 0 : +args.qp) : null, PPS = +(args.pps || 4.3);
+// qp=ramp：整局照 QP 的進度走：前 2 分鐘從 1 樓爬到 9 樓（波數 5→18／分、每波平均 2.4 行、洞的亂度 0.03×樓層），之後進頂樓，每顆方塊再往上 2.7m（網站長局實測：5 分鐘約 4400m）
+const QP_FL = [5, 9, 9, 10, 10, 12, 14, 16, 18], F10AT = 2 * 60 * PPS;
+function qpRamp(pieces){ if (pieces < F10AT){ const f = 1 + Math.min(8, (pieces / F10AT * 9) | 0); return { wpm: QP_FL[f - 1], mean: 2.4, gi: 0.03 * f, gm: Math.min(1, 0.075 * f) }; } const g = qpTop((pieces - F10AT) * 2.7); g.gi = 0.3; g.gm = 0.75; return g; }
 const QP_TOP = [[0, 22, 2.8], [850, 23, 3.1], [1350, 34, 3.5], [2350, 39, 4.1], [3350, 47, 4.7], [4350, 48, 5.1]], QP_LO = [[1, .40], [2, .17], [3, .11], [4, .28], [5, .03], [6, .007], [7, .003]], QP_HI = [[3, .08], [4, .27], [5, .30], [6, .23], [7, .12]];
 const qpMean = d => d.reduce((a, [v, p]) => a + v * p, 0);
 function qpTop(up){ let k = 0; while (k + 1 < QP_TOP.length && up >= QP_TOP[k + 1][0]) k++; const a = QP_TOP[k], b = QP_TOP[k + 1]; if (!b) return { wpm: a[1], mean: a[2] }; const t = (up - a[0]) / (b[0] - a[0]); return { wpm: a[1] + (b[1] - a[1]) * t, mean: a[2] + (b[2] - a[2]) * t }; }
@@ -48,12 +51,12 @@ for (let g = 0; g < games; g++){
     if (!r.n){ let room = 8;
       while (room > 0 && pending.length && pending[0].d <= 0){ const p = pending[0], n = Math.min(room, p.n);
         for (let i = 0; i < n; i++){ for (let x = 0; x < W; x++) if (bd[x]){ dead = true; } if (dead) break;
-          bd.copyWithin(0, W); if (GM < 0 ? rnd() < .2 : p.fresh ? rnd() < GM : rnd() < GI){ let h2 = (rnd() * (W - 1)) | 0; if (GM >= 0 && h2 >= hole) h2++; hole = GM < 0 ? (rnd() * W) | 0 : h2; } p.fresh = false; for (let x = 0; x < W; x++) bd[(BH - 1) * W + x] = x === hole ? 0 : 8; }
+          bd.copyWithin(0, W); if (GM < 0 ? rnd() < .2 : p.fresh ? rnd() < (p.gm ?? GM) : rnd() < (p.gi ?? GI)){ let h2 = (rnd() * (W - 1)) | 0; if (GM >= 0 && h2 >= hole) h2++; hole = GM < 0 ? (rnd() * W) | 0 : h2; } p.fresh = false; for (let x = 0; x < W; x++) bd[(BH - 1) * W + x] = x === hole ? 0 : 8; }
         if (dead) break; p.n -= n; room -= n; if (!p.n) pending.shift(); } }
     if (dead) break;
     let spawnBlocked = false; for (let y = 0; y < 4 && !spawnBlocked; y++) for (let x = 3; x < 7; x++) if (bd[y * W + x]){ spawnBlocked = true; break; }
     if (spawnBlocked){ dead = true; break; }
-    if (QP != null){ if (--nextWave <= 0){ const g = qpTop(QP); nextWave += 60 * PPS / g.wpm * (0.5 + rnd()); pending.push({ n: qpPick(g.mean), d: 2 + ((rnd() * 3) | 0), fresh: true }); } }
+    if (QP != null){ if (--nextWave <= 0){ const g = RAMP ? qpRamp(pieces) : qpTop(QP); nextWave += 60 * PPS / g.wpm * (0.5 + rnd()); pending.push({ n: qpPick(g.mean), d: 2 + ((rnd() * 3) | 0), fresh: true, gm: g.gm, gi: g.gi }); } }
     else if (--nextWave <= 0){ nextWave = (3 + rnd() * 9) / L; let n = 1 + Math.floor(-Math.log(rnd() + 1e-9) * 1.6 * L); if (rnd() < .08 * L) n += 5 + ((rnd() * 5) | 0); pending.push({ n: Math.min(n, 14), d: 2 + ((rnd() * 3) | 0), fresh: true }); }
   }
   // 目標：之後的折扣攻擊（不含這手），死掉扣 DEATH
