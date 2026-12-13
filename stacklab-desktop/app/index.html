@@ -6812,6 +6812,7 @@ function drawGenBorder(X = ctx){
 function drawSlotGen(label, types, x0, wide, dim, X, CS){
   const isN = label === 'NEXT', u = CS / 30, bw = 156 * u, bh = (28 + 90 * (isN ? Math.max(1, nextSlots()) : 1)) * u, top = (H - VISIBLE) * CS;
   const bx = isN ? x0 + genR() : x0 + wide - bw - genL();
+  if (!isN && X === ctx) rulerBand(top, top + bh);
   X.save();
   X.globalAlpha = dim ? .4 : 1;
   if (dim && opt('oGrayHold')){ X.globalAlpha = .85; try { X.filter = 'grayscale(1) brightness(.55)'; } catch(e){} }
@@ -6840,6 +6841,7 @@ function drawSlot(label, types, x0, wide, dim, X = ctx, CS = cell, S = climb){
   const snowS = !!(S && S.snow && W < 10);                      // 雪球小盤面（實機）：NEXT 框跟盤面一樣高，方塊縮小塞進去
   let boxH = Math.min(H*CS - top - pad, (types.length || 1) * CS * 2.4 + fs + pad * 3);
   if (snowS && types.length > 1) boxH = Math.max(fs * 4, VISIBLE * CS);
+  if (label === 'HOLD' && X === ctx) rulerBand(top, top + boxH);
   X.save();
   X.globalAlpha = dim ? .4 : 1;
   if (dim && opt('oGrayHold')){ X.globalAlpha = .85; try { X.filter = 'grayscale(1) brightness(.55)'; } catch(e){} }   // 官方 GRAY OUT LOCKED HOLD
@@ -7502,7 +7504,13 @@ function drawFloorToast(){
   if (!drawFloorToastAt(ctx, t, W * cell / 2, top2, cp, W * cell * (snowT ? 1.15 : .96))) climb.floorToast = null;
 }
 // 左側高度尺：每 5m 一刻、每 25m 標數字，跟著高度捲動
+// 尺的數字跟左邊的 HOLD 框、數據（PIECES／ATTACK…）會疊在一起（手機左欄很窄，「1050」接著「398,」看起來像一個數字）
+// → 每幀記下 HOLD 框、數據佔的高度範圍，下一幀畫尺時那幾段不寫數字（刻度照畫）
+let RULER_BANDS = [], RULER_NEXT = [];
+const rulerBand = (y0, y1) => { RULER_NEXT.push([y0, y1]); };
 function drawRuler(X = ctx, CS = cell, S = climb){
+  const own = X === ctx && S === climb; if (own){ RULER_BANDS = RULER_NEXT; RULER_NEXT = []; }
+  const lh = Math.max(8, CS * 0.32) * .7, hid = y => own && RULER_BANDS.some(([a, b]) => y + lh > a && y - lh < b);
   const x = -(S && S.gutL != null ? S.gutL : GUTL()) * CS + 2, px = CS * 0.22;            // 每公尺幾 px
   X.save();
   X.font = `500 ${Math.max(8, CS*0.32)}px ui-monospace,monospace`;
@@ -7516,7 +7524,7 @@ function drawRuler(X = ctx, CS = cell, S = climb){
     const major = m % 25 === 0;
     X.fillStyle = major ? 'rgba(220,226,240,.55)' : 'rgba(220,226,240,.22)';
     X.fillRect(x, y, major ? CS*0.5 : CS*0.25, 1);
-    if (major) X.fillText(String(m), x + CS*0.6, y);
+    if (major && !hid(y)) X.fillText(String(m), x + CS*0.6, y);
   }
   X.fillStyle = '#ffffff'; X.fillRect(x, mid - 1, CS*0.7, 2);   // 目前高度
   X.restore();
@@ -7573,6 +7581,7 @@ function drawClimbHUD(wide){
       else { ctx.font = f; ctx.fillStyle = color; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'; try { ctx.letterSpacing = ls + 'px'; } catch(e){} ctx.fillText(label, hx + ls, y - 1.3 * cell); try { ctx.letterSpacing = '0px'; } catch(e){} } }
     else tioText(ctx, label, hx, y - fs*1.25, color, `600 ${fs*0.7}px ${CANVAS_FONT}`, skin ? 'right' : 'left');
     ctx.restore();
+    if (skin) rulerBand(y - (GC ? 38.5 * gu * gf + gT : QZ ? 1.3 * cell + qL : fs * 1.25 + fs * .7), y + (GC ? gV * .2 : QZ ? qV * .15 : fs * .3));   // 數據在盤面左邊：尺在這段不寫數字
     y -= step;
   };
   const clockParts = s => [`${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, '.' + String(Math.floor((s % 1) * 1000)).padStart(3, '0')];
