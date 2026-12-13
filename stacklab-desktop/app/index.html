@@ -8010,6 +8010,7 @@ function lbTables(only){
   }
   return LBT;
 }
+function lbTop(b){ let t = 0; while (t < BOT_H && !b[t]) t++; return t; }
 function lbPop(v){ v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
 function lbToBits(bd){ const b = new Uint32Array(BOT_H); for (let y = 0; y < BOT_H; y++){ let r = 0; for (let x = 0; x < W; x++) if (bd[y * W + x]) r |= 1 << x; b[y] = r; } return b; }
 function lbFlat(P){ P.rd = P.rows.map(r => r[0]); P.rm = P.rows.map(r => r[1]); return P.rd; }
@@ -8043,7 +8044,17 @@ function lbKicks0(type, from, to){
 }
 // 所有走得到的鎖定位置：Map(cellsKey → { type, rot, x, y, spin, cells })；cells 是 Uint8Array 盤面的索引
 const LB_SEEN = new Uint32Array(8192), LB_Q = new Int32Array(8192); let LB_GEN = 0;
+// 落點快取：同一個盤面＋同一顆方塊的落點只算一次。連續兩次決策的搜尋樹大量重疊（這次第 2 層＝下次第 1 層），
+// 實測 4 成的 lbMovesB 呼叫可以直接拿上次的結果，決定完全一樣、每顆快約 4 成 → 同樣時間可以搜更寬（手機高 PPS 最有感）
+// key 含會影響落點的設定（20G、O-Spin、旋轉方向、盤面寬）；回傳的 Map 和落點物件大家都只讀不改
+let LB_MC = new Map();
 function lbMovesB(bb, type){
+  let h1 = 0, h2 = 7; for (let y = 0; y < BOT_H; y++){ h1 = (Math.imul(h1, 31) + bb[y]) | 0; h2 = (Math.imul(h2, 1000003) ^ bb[y]) | 0; }
+  const key = type + ((LB_R.g20 ? 1 : 0) + (LB_OSPIN ? 2 : 0) + LB_DIRS.length * 4 + W * 64 + BOT_H * 4096) + ':' + h1 + ':' + h2;
+  let r = LB_MC.get(key); if (r) return r;
+  r = lbMovesB0(bb, type); if (LB_MC.size >= 6000) LB_MC.clear(); LB_MC.set(key, r); return r;
+}
+function lbMovesB0(bb, type){
   const T = lbTables(type)[type], sx = lbSx(type), out = new Map();
   if (!lbFitsB(bb, T[0], sx, 0)) return out;
   if (++LB_GEN >= 0xFFFFFFF0){ LB_SEEN.fill(0); LB_GEN = 1; }
@@ -8948,7 +8959,7 @@ function lbDecide(o){
           const brokeB2B = !LB_R.noB2B && s.st.b2b >= 0 && r.n > 0 && (st.b2b < 0 || (r.pc && r.n < 4 && !spA));   // 普通消行的 PC：B2B 先歸零再 +2，一樣算斷
           const plain = r.n > 0 && r.n < 4 && !m.spin;                 // 普通消行（會斷 B2B）
           let b2bK = 1;                                               // 疊太高時 B2B 讓位給地形（保命優先）：b2bSafe 高度以上線性降到 0
-          if (LBW.b2bSafe){ let t = 0; while (t < BOT_H && !s.bd[t]) t++; b2bK = Math.max(0, Math.min(1, 1 - (BOT_H - t + (LB_R.hpad || 0) + Math.max(0, (LB_R.pend || 0) - atk) - LBW.b2bSafe) / 6)); }   // pend 先扣掉這一手的攻擊（會先抵銷排隊垃圾）：不然 F10 一直有大垃圾在排，B2B 權重永遠被壓成 0
+          if (LBW.b2bSafe){ const t = s.top0 ?? (s.top0 = lbTop(s.bd)); b2bK = Math.max(0, Math.min(1, 1 - (BOT_H - t + (LB_R.hpad || 0) + Math.max(0, (LB_R.pend || 0) - atk) - LBW.b2bSafe) / (LBW.b2bSl || 6))); }   // pend 先扣掉這一手的攻擊（會先抵銷排隊垃圾）：不然 F10 一直有大垃圾在排，B2B 權重永遠被壓成 0
           let rew = LB_NN && LB_NN.pure && !G ? LBW.atk * atk + (r.pc ? LBW.pc : 0) : LBW.atk * atk - (plain && !r.pc ? LBW.burn * r.n * b2bK : 0) - (brokeB2B ? (LBW.b2b + (LBW.b2bLv || 0) * Math.min(s.st.b2b, LB_RELCAP)) * b2bK : 0) + (r.pc ? LBW.pc : 0) + (spA === 2 && r.n ? LBW.tspin : 0);
           if (LB_R.poly && LBW.pRowT){                                 // Dellacherie 的兩個「這一手」特徵：落點高度（扣）、消行時方塊自己被消掉幾格×行數（加）
             let ys = 0, ero = 0; for (const k of m.cells){ const y = (k / W) | 0; ys += y; if (r.ys >> y & 1) ero++; }
@@ -8956,7 +8967,7 @@ function lbDecide(o){
           }
           if (m.spin === 2 && !r.n && !LB_R.allspin) rew -= 1;         // 白轉（ALL-SPIN 的 Spin-Zero 可以拿來隔開重複動作，不扣）
           if (!r.n && LBW.newHole){                                   // 新蓋出洞（之後只能單消慢慢挖、斷 B2B）：重罰；但 T-Spin 的屋簷（蓋完有 TSD／TST 洞）不算
-            const h0 = lbHolesB(s.bd), h1 = lbHolesB(r.b);
+            const h0 = s.h0 ?? (s.h0 = lbHolesB(s.bd)), h1 = lbHolesB(r.b);   // 父盤面的洞數每個子節點都一樣：算一次就好（h1 要最後算，LB_HH 給下面的 TSD 判斷用）
             if (h1 > h0 && (LB_R.poly || (!lbTsdB(r.b, LB_HH) && !lbTstB(r.b)))) rew -= LBW.newHole * (h1 - h0) * Math.max(.4, b2bK);
           }
           // 動作名稱要跟遊戲的 climb.lastAction 一模一樣：QP 是 All-Mini+，非 T 的 spin 在沒有 ALL-SPIN 時算 Mini（J-Spinm1）；O 不算 spin
@@ -9011,7 +9022,7 @@ function lbDecide(o){
           else seen.set(h1, bucket = []);
           if (old){ if (acc > old.acc){ old.score += acc - old.acc; old.acc = acc; old.st = st; old.first = s.first || { m, held: op.held, atk }; } continue; }
           const child = { k2: h2, kb: st.b2b, kl: la, bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type, ri };
-          child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LB_RELCAP) - 3)) + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
+          child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LB_RELCAP) - 3) * (LBW.chainK && LBW.b2bSafe ? Math.max(0, Math.min(1, 1 - (BOT_H - lbTop(r.b) + (LB_R.hpad || 0) + (LB_R.pend || 0) - LBW.b2bSafe) / (LBW.b2bSl || 6))) : 1))   /* chainK：葉節點「留著 B2B 的價值」也跟著疊高打折（原本只有斷 B2B 的扣分打折，葉節點一直獎勵留著，疊到快死還在保 B2B） */ + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
           bucket.push(child); next.push(child);
         }
       }
@@ -9111,16 +9122,16 @@ function lbWorker(){
   if (LBWK !== null) return LBWK || null;
   try {
     lbBuildBook();
-    const fns = [lbAscK, lbEvalPolyB, lbTables, lbPop, lbToBits, lbFlat, lbFitsB, lbSpinB, lbKicks, lbKicks0, lbMovesB, lbPlaceB, comboAttack, lbAttack, lbHolesB, lbTsdB, lbTstB, lbTstPotB, lbEvalB, lbFeatB, lbPolFeat, lbPolicy, lbNNv, lbNNv2, LB_NN_LEAF, lbSetupAnchor, lbSetupPlan, lbMidBookMove, rootTop0, lbPcMove, lbBookMove, lbGoalRew, lbGoalPot, lbTmplScore, lbTmplAnchor, lbComboPot, lbGoalEval, lbOHover, lbDecide].map(f => f.toString()).join('\n');
-    const src = `let W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK, LB_NN = null, LB_POL = null, LB_RELCAP = 1e9, LB_RISE = 0, LB_RISEH = 0, LB_QX = true, LBT = null, PER = 8, LB_R = {}; const LB_ASCK = {}; const LB_KC = {}; const lbSx = ${lbSx.toString()}; let LB_DIRS = [1, 3, 2], LB_OSPIN = false; const LB_GW = ${LB_GW}, LB_GPOT = ${JSON.stringify(LB_GPOT)}, LB_TMPL = ${JSON.stringify(LB_TMPL)}, LB_SETUPS = ${JSON.stringify(lbBuildSetups() || [])}, LB_MIDBOOK = ${JSON.stringify(lbBuildMidBook() || [])}, LB_GTMPL = ${JSON.stringify(LB_GTMPL)}, LBW_G = ${JSON.stringify(LBW_G)}, LBW_P = ${JSON.stringify(LBW_P)}, LBW_PD = ${JSON.stringify(LBW_PD)}; function botFill(){}
+    const fns = [lbAscK, lbEvalPolyB, lbTables, lbTop, lbPop, lbToBits, lbFlat, lbFitsB, lbSpinB, lbKicks, lbKicks0, lbMovesB, lbMovesB0, lbPlaceB, comboAttack, lbAttack, lbHolesB, lbTsdB, lbTstB, lbTstPotB, lbEvalB, lbFeatB, lbPolFeat, lbPolicy, lbNNv, lbNNv2, LB_NN_LEAF, lbSetupAnchor, lbSetupPlan, lbMidBookMove, rootTop0, lbPcMove, lbBookMove, lbGoalRew, lbGoalPot, lbTmplScore, lbTmplAnchor, lbComboPot, lbGoalEval, lbOHover, lbDecide].map(f => f.toString()).join('\n');
+    const src = `let W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK, LB_NN = null, LB_POL = null, LB_RELCAP = 1e9, LB_RISE = 0, LB_RISEH = 0, LB_QX = true, LBT = null, PER = 8, LB_R = {}, LB_MC = new Map(); const LB_ASCK = {}; const LB_KC = {}; const lbSx = ${lbSx.toString()}; let LB_DIRS = [1, 3, 2], LB_OSPIN = false; const LB_GW = ${LB_GW}, LB_GPOT = ${JSON.stringify(LB_GPOT)}, LB_TMPL = ${JSON.stringify(LB_TMPL)}, LB_SETUPS = ${JSON.stringify(lbBuildSetups() || [])}, LB_MIDBOOK = ${JSON.stringify(lbBuildMidBook() || [])}, LB_GTMPL = ${JSON.stringify(LB_GTMPL)}, LBW_G = ${JSON.stringify(LBW_G)}, LBW_P = ${JSON.stringify(LBW_P)}, LBW_PD = ${JSON.stringify(LBW_PD)}; function botFill(){}
 const LB_SEEN = new Uint32Array(8192), LB_Q = new Int32Array(8192); let LB_GEN = 0; const LB_H = new Int32Array(32), LB_TOP = new Int32Array(32), LB_HH = new Int32Array(32), LB_TSTC = new Map(), LB_FH = new Int32Array(32), LB_FT = new Int32Array(32), LB_NN_PO = 'IJLOSTZ';
 const lbOccB = ${lbOccB.toString()};
 ${fns}
-onmessage = e => { const d = e.data; if (d.init){ ({ W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK } = d.init); return; }
+onmessage = e => { const d = e.data; if (d.init){ ({ W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK } = d.init); LB_MC.clear(); return; }
   if ('nn' in d){ LB_NN = d.nn; return; }
   if ('pol' in d){ LB_POL = d.pol; return; }
   if (d.W && d.W !== W){ W = d.W; LBT = null; } if (d.depth) LBW.depth = d.depth;
-  if (d.shapes) for (const k in d.shapes){ if (!SHAPES[k]){ SHAPES[k] = d.shapes[k]; } }
+  if (d.shapes) for (const k in d.shapes){ if (!SHAPES[k]){ SHAPES[k] = d.shapes[k]; LB_MC.clear(); } }
   // 思考時間有多少就搜多寬：量上一次「每單位 beam 花幾 ms」，換算這次能開多寬（手機慢就自動變窄）
   if (d.budget) LBW.beam = Math.max(8, Math.min(72, Math.round(d.budget / PER)));   /* 48→72：邊放邊想之後想的時間跟放方塊重疊；快轉測試頂樓每顆攻擊 0.85–0.89 → 0.95 */   /* 上限 40→48：離線對戰寬度 32–48 每顆攻擊 0.90–0.98（寬度 8 只有 0.80） */
   if (d.rules && d.rules.poly) LBW.beam = Math.max(LBW.beam, 24);   // 活動方塊：beam 12→24 存活率差很多（bench：150 顆內頂死 5/6 → 0/6）
