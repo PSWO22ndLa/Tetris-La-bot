@@ -8088,8 +8088,11 @@ function lbMovesB0(bb, type){
 }
 function lbPlaceB(bb, m){
   const b = bb.slice(), P = LBT[m.type][m.rot];
-  for (const [dy, mk] of P.rows){ const Y = m.y + dy; if (Y >= 0) b[Y] |= m.x >= 0 ? mk << m.x : mk >> -m.x; }
-  const full = (1 << W) - 1; let n = 0, w = BOT_H - 1, lo = BOT_H, ys = 0;
+  const full = (1 << W) - 1, pm0 = BOT_H - (LB_R.perm || 0); let anyFull = false;
+  const D = P.rd || lbFlat(P), M = P.rm;
+  for (let i = 0; i < D.length; i++){ const Y = m.y + D[i]; if (Y >= 0){ b[Y] |= m.x >= 0 ? M[i] << m.x : M[i] >> -m.x; if (b[Y] === full && Y < pm0) anyFull = true; } }
+  if (!anyFull) return { b, n: 0, pc: false, lo: BOT_H, ys: 0 };    // 大部分落點不會消行：只有方塊碰到的那幾行可能變滿，沒滿就不用整個盤面掃一遍
+  let n = 0, w = BOT_H - 1, lo = BOT_H, ys = 0;
   const pm = BOT_H - (LB_R.perm || 0); for (let y = BOT_H - 1; y >= 0; y--){ if (b[y] === full && y < pm){ n++; ys |= 1 << y; if (y < lo) lo = y; } else b[w--] = b[y]; }   // 最底 perm 行是永久行
   for (; w >= 0; w--) b[w] = 0;
   let pc = n > 0; if (pc) for (let y = 0; y < BOT_H; y++) if (b[y]){ pc = false; break; }
