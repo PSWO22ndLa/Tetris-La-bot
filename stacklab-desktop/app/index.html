@@ -1436,6 +1436,12 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   #hsUI .sp .t{ position:absolute; left:0; right:0; top:50%; text-align:center; font-size:calc(25 * var(--hs)); font-weight:750; line-height:1; transform:translateY(-50%); white-space:nowrap; }
   #hsUI .sp .t small{ font-size:.7em; }
   #hsUI .sp .b{ position:absolute; left:0; right:0; top:calc(50% + 14 * var(--hs)); text-align:center; font-size:calc(15 * var(--hs)); font-weight:700; line-height:1; transform:translateY(-50%); white-space:nowrap; }
+  /* 手機（窄畫面）：官方版面是照 1600 寬設計的，縮到手機字只剩 5px、計時器壓在 RETRY／QUIT 上、分段框疊在觸控按鈕上
+     → 放大一點；計時器、差距大字移到左上（按鈕在右上）；分段框排在遊戲畫面底部、觸控按鈕上面 */
+  #hsUI.mob{ --hs:calc(100vw / 1000); }
+  #hsUI.mob .tm{ left:calc((100vw - 150px) / 2); top:46px; }
+  #hsUI.mob .pop{ left:calc((100vw - 150px) / 2) !important; top:46px !important; }
+  #hsUI.mob .sp{ bottom:var(--hsb, 120px) !important; }
   #hsUI .pop{ position:absolute; left:50%; top:calc(80 * var(--hs)); font-size:calc(90 * var(--hs)); font-weight:500; white-space:nowrap; -webkit-text-stroke:calc(4 * var(--hs)) var(--pc); color:var(--pc); transform:translate(calc(-50% + 100vw), -50%); }
   #hsBar{ position:fixed; left:50%; bottom:max(4px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:none; gap:min(.8vw,8px); z-index:30; pointer-events:none; width:min(98vw, 1180px); }
   #hsBar .hsb{ flex:1; min-width:0; border:2px solid rgba(255,255,255,.08); background:rgba(14,14,18,.82); border-radius:3px; padding:min(.4vw,4px) 0 min(.3vw,3px); text-align:center; font-family:var(--hsfont, inherit); line-height:1.05; }
@@ -4710,7 +4716,7 @@ const FX_IMG = {};
 function fxImg(n){
   if (!FX_IMG[n]){ const i = new Image(); i.onload = () => { i.ok = true; }; i.onerror = () => { i.bad = true; };
     const own = typeof TIO_X !== 'undefined' && TIO_X['p_' + n.replace(/\//g, '_')];       // TETR.IO PLUS 包換過的粒子
-    i.src = own ? own.src : `${TIO_R()}particles/${n}.png`; FX_IMG[n] = i; }
+    i.src = own ? own.src : `${TIO_R()}particles/${n}.png`; i._big = n === 'bigbox'; FX_IMG[n] = i; }
   return FX_IMG[n];
 }
 const FX = []; let fxRAF = 0, fxLast = 0;
@@ -4973,7 +4979,8 @@ function opDraw(L, arr){
     if (P.wrap){ const m = Math.max(P.img.width, P.img.height) * P.scale * 1.5, W2 = r.width, H2 = r.height;
       if (P.x > W2 + m) P.x -= W2 + 2 * m; if (P.x < -m) P.x += W2 + 2 * m; if (P.y > H2 + m) P.y -= H2 + 2 * m; if (P.y < -m) P.y += H2 + 2 * m; }
     const white = P.tr >= 250 && P.tg >= 250 && P.tb >= 250, src = white ? P.img : fxTinted(P.img, opHex(P.tr, P.tg, P.tb));
-    const sw = P.img.width * P.scale, sh = P.img.height * P.scale;
+    let sw = P.img.width * P.scale, sh = P.img.height * P.scale;
+    if (P.img._big){ const cap = .2 * Math.min(r.width, r.height); if (sw > cap){ sh *= cap / sw; sw = cap; } }   // 背景大方塊：官方大小是照盤面格子算的，手機螢幕小，最大的一顆會跟整個畫面一樣大，看起來像一個框把特效框住 → 最大只到畫面短邊的 1/5
     X.globalAlpha = Math.min(1, P.alpha); X.globalCompositeOperation = P.add ? 'lighter' : 'source-over';
     if (P.ang){ X.save(); X.translate(P.x, P.y); X.rotate(P.ang * Math.PI / 180); X.drawImage(src, -sw / 2, -sh / 2, sw, sh); X.restore(); }
     else X.drawImage(src, P.x - sw / 2, P.y - sh / 2, sw, sh);
@@ -15246,6 +15253,19 @@ function drawAtkPopsOn(ctx){
       const e = P.n, sz = 1.6 + .12 * Math.min(30, e), s = Math.atan2(P.y - cy0, P.x - cx0) + Math.PI / 2;
       let r = P.x + 1.5 * sz * Math.sin(s), l = P.y - 1.5 * sz * Math.cos(s);
       r = Math.min(W + 3.5, Math.max(-3.5, r)); l = Math.min(H + 2.5, Math.max(top - 2.5, l));
+      { // 手機畫面窄：數字推出去後會超出螢幕邊（只看得到一半）→ 量字的四個角，超出就往回拉（官方桌機畫面大，不會碰到邊）
+        const s0 = Math.atan2(P.y - cy0, P.x - cx0) + Math.PI / 2;
+        const [rt, axx, ayy] = s0 < -.25 * Math.PI || s0 > 1.25 * Math.PI ? [s0 - 1.5 * Math.PI, 1, .5] : s0 < .25 * Math.PI ? [s0, .5, 1] : s0 < .75 * Math.PI ? [s0 - .5 * Math.PI, 0, .5] : [s0 - Math.PI, .5, 0];
+        const fs0 = cell * sz * 1.1; ctx.save(); ctx.font = hunF(700, cell * sz); const tw0 = ctx.measureText(String(e)).width * 1.1 + fs0 * .25; ctx.restore();
+        const M = ctx.getTransform(), cw = ctx.canvas.width, chh = ctx.canvas.height, pad = 6 * (cw / Math.max(1, innerWidth));
+        const yc = fs0 * (.5 - ayy) * .8, cs = Math.cos(rt), sn = Math.sin(rt);
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (const [qx, qy] of [[-tw0 * axx, yc - fs0 * .55], [tw0 * (1 - axx), yc - fs0 * .55], [-tw0 * axx, yc + fs0 * .55], [tw0 * (1 - axx), yc + fs0 * .55]]){
+          const bx = r * cell + qx * cs - qy * sn, by = l * cell + qx * sn + qy * cs, sx = M.a * bx + M.c * by + M.e, sy = M.b * bx + M.d * by + M.f;
+          x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
+        const dx = x1 > cw - pad ? cw - pad - x1 : x0 < pad ? pad - x0 : 0, dy = y1 > chh - pad ? chh - pad - y1 : y0 < pad ? pad - y0 : 0;
+        if (M.a && M.d){ r += dx / (M.a * cell); l += dy / (M.d * cell); }
+      }
       const k = BEZ_OFF(age / 2);
       let px, py, sc, a;
       if (k < .3){ const q = k / .3; px = P.x + (r - P.x) * q; py = P.y + (l - P.y) * q; sc = q; a = 1; }
@@ -15328,8 +15348,15 @@ function hsBuild(){
   el.innerHTML = `<div class="pat a${srp ? ' img' : ''}"></div><div class="pat b${srp ? ' img' : ''}"></div><div class="tw slide" style="transform:translateX(100vw)"><div class="tm"></div></div>`
     + Array.from({ length: TOP_F - 1 }, (_, i) => `<div class="sp slide" style="left:calc(50% + ${110 * (i - (TOP_F - 2) / 2)} * var(--hs));transform:translateX(100vw)"><div class="o"></div><div class="in"></div><div class="t"></div><div class="b"></div></div>`).join('');
   if (srp) el.style.setProperty('--srp', `url("${srp}")`);
-  document.body.appendChild(el); return el;
+  document.body.appendChild(el); hsLayout(el); return el;
 }
+function hsLayout(el = HS_UI.el){
+  if (!el) return; const pad = document.getElementById('simPad'), st = document.getElementById('stage');
+  const mob = innerWidth < 760 && !!pad && pad.offsetHeight > 0;
+  el.classList.toggle('mob', mob);
+  if (mob && st){ const r = st.getBoundingClientRect(); el.style.setProperty('--hsb', Math.max(0, innerHeight - r.bottom + 6) + 'px'); }
+}
+addEventListener('resize', () => hsLayout());
 function hsStartFx(){
   if (HS_UI.el) HS_UI.el.remove();
   const el = HS_UI.el = hsBuild(); HS_UI.st = 'on'; HS_UI.t = 0; HS_UI.lastF = floorOf(climb.alt).n; HS_UI.born = performance.now();
