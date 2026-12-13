@@ -749,7 +749,7 @@ function lbDecide(o){
           const brokeB2B = !LB_R.noB2B && s.st.b2b >= 0 && r.n > 0 && (st.b2b < 0 || (r.pc && r.n < 4 && !spA));   // 普通消行的 PC：B2B 先歸零再 +2，一樣算斷
           const plain = r.n > 0 && r.n < 4 && !m.spin;                 // 普通消行（會斷 B2B）
           let b2bK = 1;                                               // 疊太高時 B2B 讓位給地形（保命優先）：b2bSafe 高度以上線性降到 0
-          if (LBW.b2bSafe){ const t = s.top0 ?? (s.top0 = lbTop(s.bd)); b2bK = Math.max(0, Math.min(1, 1 - (BOT_H - t + (LB_R.hpad || 0) + Math.max(0, (LB_R.pend || 0) - atk) - LBW.b2bSafe) / 6)); }   // pend 先扣掉這一手的攻擊（會先抵銷排隊垃圾）：不然 F10 一直有大垃圾在排，B2B 權重永遠被壓成 0
+          if (LBW.b2bSafe){ const t = s.top0 ?? (s.top0 = lbTop(s.bd)); b2bK = Math.max(0, Math.min(1, 1 - (BOT_H - t + (LB_R.hpad || 0) + Math.max(0, (LB_R.pend || 0) - atk) - LBW.b2bSafe) / (LBW.b2bSl || 6))); }   // pend 先扣掉這一手的攻擊（會先抵銷排隊垃圾）：不然 F10 一直有大垃圾在排，B2B 權重永遠被壓成 0
           let rew = LB_NN && LB_NN.pure && !G ? LBW.atk * atk + (r.pc ? LBW.pc : 0) : LBW.atk * atk - (plain && !r.pc ? LBW.burn * r.n * b2bK : 0) - (brokeB2B ? (LBW.b2b + (LBW.b2bLv || 0) * Math.min(s.st.b2b, LB_RELCAP)) * b2bK : 0) + (r.pc ? LBW.pc : 0) + (spA === 2 && r.n ? LBW.tspin : 0) - (LBW.lineCost && !r.pc ? LBW.lineCost * r.n * b2bK : 0);   // lineCost：行數是稀缺資源（每顆最多 0.4 行）→ 每消一行都有成本，逼它把行數花在 TSD／TSS 這種每行攻擊高的消法，不是 Quad 或沒攻擊的 mini
           if (m.spin === 2 && !r.n && !LB_R.allspin) rew -= 1;         // 白轉（ALL-SPIN 的 Spin-Zero 可以拿來隔開重複動作，不扣）
           if (!r.n && LBW.newHole){                                   // 新蓋出洞（之後只能單消慢慢挖、斷 B2B）：重罰；但 T-Spin 的屋簷（蓋完有 TSD／TST 洞）不算
@@ -807,7 +807,7 @@ function lbDecide(o){
           else seen.set(h1, bucket = []);
           if (old){ if (acc > old.acc){ old.score += acc - old.acc; old.acc = acc; old.st = st; old.first = s.first || { m, held: op.held, atk }; } continue; }
           const child = { k2: h2, kb: st.b2b, kl: la, bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type , ri };
-          child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LB_RELCAP) - 3)) + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
+          child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LB_RELCAP) - 3) * (LBW.chainK && LBW.b2bSafe ? Math.max(0, Math.min(1, 1 - (BOT_H - lbTop(r.b) + (LB_R.hpad || 0) + (LB_R.pend || 0) - LBW.b2bSafe) / (LBW.b2bSl || 6))) : 1))   /* chainK：葉節點「留著 B2B 的價值」也跟著疊高打折（原本只有斷 B2B 的扣分打折，葉節點一直獎勵留著，疊到快死還在保 B2B） */ + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
           bucket.push(child); next.push(child);
         }
       }
