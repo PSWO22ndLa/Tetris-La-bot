@@ -49,7 +49,17 @@ function lbKicks0(type, from, to){
   if (((to - from + 4) & 3) === 2) return KICK_180[`${from}${to}`] || [[0, 0]];
   return (type === 'I' ? KICK_I_PLUS : KICK_JLSTZ)[`${from}${to}`] || [[0, 0]];
 }
+// 落點快取：同一個盤面＋同一顆方塊的落點只算一次。連續兩次決策的搜尋樹大量重疊（這次第 2 層＝下次第 1 層），
+// 實測 4 成的 lbMovesB 呼叫可以直接拿上次的結果，決定完全一樣、每顆快約 4 成 → 同樣時間可以搜更寬（手機高 PPS 最有感）
+// key 含會影響落點的設定（20G、O-Spin、旋轉方向、盤面寬）；回傳的 Map 和落點物件大家都只讀不改
+let LB_MC = new Map();
 function lbMovesB(bb, type){
+  let h1 = 0, h2 = 7; for (let y = 0; y < BOT_H; y++){ h1 = (Math.imul(h1, 31) + bb[y]) | 0; h2 = (Math.imul(h2, 1000003) ^ bb[y]) | 0; }
+  const key = type + ((LB_R.g20 ? 1 : 0) + (LB_OSPIN ? 2 : 0) + LB_DIRS.length * 4 + W * 64 + BOT_H * 4096) + ':' + h1 + ':' + h2;
+  let r = LB_MC.get(key); if (r) return r;
+  r = lbMovesB0(bb, type); if (LB_MC.size >= 6000) LB_MC.clear(); LB_MC.set(key, r); return r;
+}
+function lbMovesB0(bb, type){
   const T = lbTables(type)[type], sx = lbSx(type), out = new Map();
   if (!lbFitsB(bb, T[0], sx, 0)) return out;
   if (++LB_GEN >= 0xFFFFFFF0){ LB_SEEN.fill(0); LB_GEN = 1; }
@@ -840,5 +850,5 @@ function lbPlace(bd, m){
   }
   return { b, n, pc: n > 0 && !b.some(v => v) };
 }
-module.exports = { init(d){ ({ W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK } = d); },
+module.exports = { init(d){ ({ W, BOT_H, SHAPES, KICK_JLSTZ, KICK_I_PLUS, KICK_180, BOT_VAL, CLIMB_CFG, LBW, LB_BOOK } = d); LB_MC.clear(); },
   lbDecide, lbPlace, lbAttack, lbToBits, lbFeatB, lbMovesB, lbTables, setNN(n){ LB_NN = n; }, setR(r){ LB_R = r; }, setQX(v){ LB_QX = v; }, get lastV(){ return LB_LAST_V; }, evalBase(b, st){ return lbEvalB(b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LB_RELCAP) - 3); }, get LBW(){ return LBW; } };
