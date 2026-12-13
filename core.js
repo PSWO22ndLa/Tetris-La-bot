@@ -54,7 +54,7 @@ function lbKicks0(type, from, to){
 // key 含會影響落點的設定（20G、O-Spin、旋轉方向、盤面寬）；回傳的 Map 和落點物件大家都只讀不改
 let LB_MC = new Map();
 function lbMovesB(bb, type){
-  let h1 = 0, h2 = 7; for (let y = 0; y < BOT_H; y++){ h1 = (Math.imul(h1, 31) + bb[y]) | 0; h2 = (Math.imul(h2, 1000003) ^ bb[y]) | 0; }
+  let h1 = bb._h1, h2 = bb._h2; if (h1 === undefined){ h1 = 0; h2 = 7; for (let y = 0; y < BOT_H; y++){ h1 = (Math.imul(h1, 31) + bb[y]) | 0; h2 = (Math.imul(h2, 1000003) ^ bb[y]) | 0; } }   // 搜尋裡的子盤面建立時已經算過雜湊（同一套算法）
   const key = type + ((LB_R.g20 ? 1 : 0) + (LB_OSPIN ? 2 : 0) + LB_DIRS.length * 4 + W * 64 + BOT_H * 4096) + ':' + h1 + ':' + h2;
   let r = LB_MC.get(key); if (r) return r;
   r = lbMovesB0(bb, type); if (LB_MC.size >= 6000) LB_MC.clear(); LB_MC.set(key, r); return r;
@@ -711,7 +711,7 @@ function lbDecide(o){
     const keep = {}; for (const k in LBW_G){ keep[k] = LBW[k]; LBW[k] = LBW_G[k]; }
     o._gw = true; try { return lbDecide(o); } finally { Object.assign(LBW, keep); o._gw = false; }
   }
-  LB_R = { ...(o.rules || {}), pend: Math.min(12, Math.max(0, (o.pend || 0) - (o.rise || 0))) };   // 推上盤面的那幾行危險分數不再算一次
+  LB_R = { ...(o.rules || {}), pend: Math.min(LBW.pendCap || 12, Math.max(0, (o.pend || 0) - (o.rise || 0))) };   // 推上盤面的那幾行危險分數不再算一次
   botFill(o);
   if (!LB_BOOK && typeof lbBuildBook === 'function') lbBuildBook();
   lbTables();
@@ -819,6 +819,7 @@ function lbDecide(o){
           if (bucket){ for (let i = 0; i < bucket.length; i++){ const c = bucket[i]; if (c.k2 === h2 && c.hold === op.hold && c.kb === st.b2b && c.kl === la){ old = c; break; } } }
           else seen.set(h1, bucket = []);
           if (old){ if (acc > old.acc){ old.score += acc - old.acc; old.acc = acc; old.st = st; old.first = s.first || { m, held: op.held, atk }; } continue; }
+          r.b._h1 = h1; r.b._h2 = h2;
           const child = { k2: h2, kb: st.b2b, kl: la, bd: r.b, hold: op.hold, q: op.q, st, acc, first: s.first || { m, held: op.held, atk }, gN, lastT: m.type , ri };
           child.score = acc + (LB_NN && !G && !(LB_NN.dist && LB_NN.rerank) ? LB_NN_LEAF(r.b, st, op.hold) : lbEvalB(r.b) + (LBW.chain || 0) * Math.max(0, Math.min(st.b2b, LB_RELCAP) - 3) * (LBW.chainK && LBW.b2bSafe ? Math.max(0, Math.min(1, 1 - (BOT_H - lbTop(r.b) + (LB_R.hpad || 0) + (LB_R.pend || 0) - LBW.b2bSafe) / (LBW.b2bSl || 6))) : 1))   /* chainK：葉節點「留著 B2B 的價值」也跟著疊高打折（原本只有斷 B2B 的扣分打折，葉節點一直獎勵留著，疊到快死還在保 B2B） */ + (G ? lbGoalEval(G, r.b, gN) : 0);   // 有載入神經網路（設定頁）：葉節點改用網路評分
           bucket.push(child); next.push(child);
