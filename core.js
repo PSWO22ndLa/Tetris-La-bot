@@ -18,6 +18,7 @@ function lbTables(only){
   }
   return LBT;
 }
+function lbTop(b){ let t = 0; while (t < BOT_H && !b[t]) t++; return t; }
 function lbPop(v){ v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
 function lbToBits(bd){ const b = new Uint32Array(BOT_H); for (let y = 0; y < BOT_H; y++){ let r = 0; for (let x = 0; x < W; x++) if (bd[y * W + x]) r |= 1 << x; b[y] = r; } return b; }
 function lbFlat(P){ P.rd = P.rows.map(r => r[0]); P.rm = P.rows.map(r => r[1]); return P.rd; }
@@ -748,11 +749,11 @@ function lbDecide(o){
           const brokeB2B = !LB_R.noB2B && s.st.b2b >= 0 && r.n > 0 && (st.b2b < 0 || (r.pc && r.n < 4 && !spA));   // 普通消行的 PC：B2B 先歸零再 +2，一樣算斷
           const plain = r.n > 0 && r.n < 4 && !m.spin;                 // 普通消行（會斷 B2B）
           let b2bK = 1;                                               // 疊太高時 B2B 讓位給地形（保命優先）：b2bSafe 高度以上線性降到 0
-          if (LBW.b2bSafe){ let t = 0; while (t < BOT_H && !s.bd[t]) t++; b2bK = Math.max(0, Math.min(1, 1 - (BOT_H - t + (LB_R.hpad || 0) + Math.max(0, (LB_R.pend || 0) - atk) - LBW.b2bSafe) / 6)); }   // pend 先扣掉這一手的攻擊（會先抵銷排隊垃圾）：不然 F10 一直有大垃圾在排，B2B 權重永遠被壓成 0
+          if (LBW.b2bSafe){ const t = s.top0 ?? (s.top0 = lbTop(s.bd)); b2bK = Math.max(0, Math.min(1, 1 - (BOT_H - t + (LB_R.hpad || 0) + Math.max(0, (LB_R.pend || 0) - atk) - LBW.b2bSafe) / 6)); }   // pend 先扣掉這一手的攻擊（會先抵銷排隊垃圾）：不然 F10 一直有大垃圾在排，B2B 權重永遠被壓成 0
           let rew = LB_NN && LB_NN.pure && !G ? LBW.atk * atk + (r.pc ? LBW.pc : 0) : LBW.atk * atk - (plain && !r.pc ? LBW.burn * r.n * b2bK : 0) - (brokeB2B ? (LBW.b2b + (LBW.b2bLv || 0) * Math.min(s.st.b2b, LB_RELCAP)) * b2bK : 0) + (r.pc ? LBW.pc : 0) + (spA === 2 && r.n ? LBW.tspin : 0) - (LBW.lineCost && !r.pc ? LBW.lineCost * r.n * b2bK : 0);   // lineCost：行數是稀缺資源（每顆最多 0.4 行）→ 每消一行都有成本，逼它把行數花在 TSD／TSS 這種每行攻擊高的消法，不是 Quad 或沒攻擊的 mini
           if (m.spin === 2 && !r.n && !LB_R.allspin) rew -= 1;         // 白轉（ALL-SPIN 的 Spin-Zero 可以拿來隔開重複動作，不扣）
           if (!r.n && LBW.newHole){                                   // 新蓋出洞（之後只能單消慢慢挖、斷 B2B）：重罰；但 T-Spin 的屋簷（蓋完有 TSD／TST 洞）不算
-            const h0 = lbHolesB(s.bd), h1 = lbHolesB(r.b);
+            const h0 = s.h0 ?? (s.h0 = lbHolesB(s.bd)), h1 = lbHolesB(r.b);   // 父盤面的洞數每個子節點都一樣：算一次就好（h1 要最後算，LB_HH 給下面的 TSD 判斷用）
             if (h1 > h0 && !lbTsdB(r.b, LB_HH) && !lbTstB(r.b)) rew -= LBW.newHole * (h1 - h0) * Math.max(.4, b2bK);
           }
           if (r.n && (LB_R.warlock || LB_R.allspin)){                   // 重複同一種消行會長 Wound（WARLOCK 一次 20 行＝等於死）
