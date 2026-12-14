@@ -4843,7 +4843,8 @@ function spikeFx(spike){
 }
 function shockDraw(){
   if (!SHOCK.length) return;
-  const now = performance.now();
+  const now = performance.now(), ctx = popCtxKeep();                     // 畫在鋪滿視窗的 popfx：盤面畫布只比盤面大一點，光圈擴散到邊緣會被切成一個方框
+
   for (let i = SHOCK.length - 1; i >= 0; i--){
     const w = SHOCK[i], t = (now - w.t0) / 1000, cpx = Math.max(8, cell);
     const r = (500 + 50 * w.n) * t / 30 * cpx, wl = (150 + 40 * w.n * (.5 + .5 * w.s)) / 30 * cpx, a = Math.min(.5, (.05 + .03 * w.n) * w.s) * Math.max(0, 1 - t / 1.1);
@@ -15316,7 +15317,7 @@ function popCtx(){
 function popClear(){ const c = document.getElementById('popfx'); if (c && c._dirty){ c._dirty = false; const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); } }
 function drawAtkPops(){ drawAtkPopsOn(popCtx()); }
 // 同一張 popfx，但這一幀已經清過（攻擊數字先畫）就不再清：B2B 標示疊在上面
-function popCtxKeep(ctx){
+function popCtxKeep(){
   const c = document.getElementById('popfx');
   if (!c || !c._dirty) return popCtx();
   const x = c.getContext('2d'), dpr = c.width / Math.max(1, innerWidth), bc = ctx.canvas, r = bc.getBoundingClientRect(), m = ctx.getTransform(), sx = r.width / bc.width * dpr, sy = r.height / bc.height * dpr;
