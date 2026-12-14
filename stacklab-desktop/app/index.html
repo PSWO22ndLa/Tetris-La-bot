@@ -6220,15 +6220,19 @@ function b2bStarImg(col){                                                  // �
   partCache.set(id, c); return c;
 }
 // 星星＋裡面的數字。t＝B2B 數、num＝星星裡的數字（t−at+1+base）、bright＝t ≥ at+7−base
-function b2bStar(c, scx, cy, d, t, num, bright, pop = 0){
-  const now = performance.now(), col = b2bColor(t), dt = B2B_ROT.last ? Math.min(100, now - B2B_ROT.last) : 0;
+function b2bStar(c, scx, cy, d, t, num, bright, pop = 0, tint){
+  const now = performance.now(), col = tint || b2bColor(t), dt = B2B_ROT.last ? Math.min(100, now - B2B_ROT.last) : 0;
   if (dt > 0 || !B2B_ROT.last){ B2B_ROT.a += dt * .06 * Math.max(1, Math.min(4, 1 + .1 * (t - 3))); B2B_ROT.last = now; }
   const D = d * (1 + .2 * pop), im = b2bStarImg(col);
   c.save(); c.translate(scx, cy); c.rotate(B2B_ROT.a * Math.PI / 180); c.globalAlpha *= bright ? 1 : .3;
   if (im) c.drawImage(im, -D / 2, -D / 2, D, D);
   else { c.beginPath(); for (let i = 0; i < 24; i++){ const a = -Math.PI / 2 + i * Math.PI / 12, rr = D / 2 * (i % 2 ? .8 : 1); c.lineTo(rr * Math.cos(a), rr * Math.sin(a)); } c.closePath(); c.fillStyle = col; c.fill(); }
   c.restore();
-  const txt = String(num), fs = d / 40.48 * 22 / (.5 * Math.max(2, txt.length)) * (1 + .4 * pop);
+  if (num !== '') b2bNum(c, scx, cy, d, num, bright, col, 1 + .4 * pop);
+}
+// 星星裡的數字：暗＝彩色字黑框、亮＝黑字白框；k＝縮放（動畫用）
+function b2bNum(c, scx, cy, d, num, bright, col, k = 1){
+  const txt = String(num), fs = d / 40.48 * 22 / (.5 * Math.max(2, txt.length)) * k;
   c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowBlur = 0; c.font = `800 ${fs}px ${CANVAS_FONT}`;
   c.lineJoin = 'round'; c.lineWidth = Math.max(1.5, fs * .16); c.strokeStyle = bright ? '#fff' : '#000'; c.strokeText(txt, scx, cy + fs * .06);
   c.fillStyle = bright ? '#000' : col; c.fillText(txt, scx, cy + fs * .06);
@@ -6236,33 +6240,76 @@ function b2bStar(c, scx, cy, d, t, num, bright, pop = 0){
 }
 // 動作文字（左邊的 DOUBLE／B2B x4…）還在畫面上、而且已經寫了 B2B，就不要在星星旁邊再寫一次（使用者：兩個 B2B）
 function clearShowsB2B(){ return !!(clearMsg && clearMsg.lines && clearMsg.lines.some(l => /^B2B /.test(l.text))); }
+// 官方文字「B2B \fc3X\f5N」：\fc＝垂直置中、3＝0.6 倍大小、5＝回到 1 倍 → 「B2B 」＋小的置中 X＋數字；靠右對齊在 rx
+function b2bLabel(c, rx, cy, lab, num, col, sx, sTop){
+  if (sx !== undefined){                                                    // 左邊超出螢幕（手機）→ 改放到星星正上方
+    const w = b2bLabel(c, 0, 0, lab, num, 'rgba(0,0,0,0)'), M = c.getTransform(), dpr = c.canvas.width / Math.max(1, innerWidth);
+    if (M.a * (rx - w) + M.e < 4 * dpr){ rx = sx + w / 2; cy = sTop; }
+  }
+  const big = `600 ${lab}px ${CANVAS_FONT}`, sm = `600 ${lab * .6}px ${CANVAS_FONT}`;
+  c.save(); c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = col; c.shadowBlur = 0;
+  try { c.letterSpacing = (lab * 10 / 22 * .35).toFixed(1) + 'px'; } catch(e){}
+  const parts = [['B2B ', big], ['X', sm]]; if (num !== '') parts.push([String(num), big]);
+  const ws = parts.map(([t, f]) => { c.font = f; return c.measureText(t).width; });
+  let x = rx - ws.reduce((a, b) => a + b, 0);
+  parts.forEach(([t, f], k) => { c.font = f; c.fillText(t, x, cy + (k === 1 ? lab * .02 : 0)); x += ws[k]; });
+  c.restore();
+  return ws.reduce((a, b) => a + b, 0);
+}
+// 官方 El b2bcharge_ticking：星星周圍一直冒 wound-spark（power＝(B2B−3)/30，蓄力越多越大顆、越多、範圍越大）
+EL.b2bcharge_ticking = { play: ({ x = 0, y = 0, power: s = 0, tint: i = 0xffffff, dT: a = 1 }, U) => {
+  const r = Math.min(.9, 5 * s) + .1, T = ['wound-spark-1', 'wound-spark-2', 'wound-spark-3'];
+  const P = tint => ({ texture: T, tint, alpha: { from: [.7 * r, r], to: 0 }, angleParaxial: true, blendmode: ADD, scale: [U.scale(.2 + .5 * s), U.scale(.4 + .9 * s)],
+    flickerfrequency: { from: [20, 100], to: [10, 20] }, flickeramplitude: { from: [0, .8], to: [0, .5] } });
+  opBurst('F', { ...P(i), lifetime: [.1, .5] }, { x, y, amount: U.freq(a * (.03 + .17 * s)), shape: 'disk', radius: U.Ss(5 + 70 * s) });
+  opBurst('F', { ...P(0xffffff), lifetime: [.03, .1] }, { x, y, amount: U.freq(a * (.02 * s)), shape: 'disk', radius: U.Ss(5 + 70 * s) });
+} };
+const b2bHex = c => { const m = /rgb\((\d+),(\d+),(\d+)\)/.exec(c); return m ? (+m[1] << 16) | (+m[2] << 8) | +m[3] : parseInt(String(c).slice(1), 16); };
+// 官方動畫曲線 a(.04,.62,.63,.42) 的 0→峰→1：三個關鍵影格之間線性插（夠接近）
+const b2bKey = (q, a, m, b) => q < .5 ? a + (m - a) * q * 2 : m + (b - m) * (q - .5) * 2;
 function drawB2BBurst(){
-  if (!climb || climb.over || b2b < 1 || !(surgeOn() || chainOn())) return;
+  if (!climb || climb.over || !(surgeOn() || chainOn())) return;
+  const now = performance.now(), S = climb.b2bSend;
+  if (S && (b2b >= 1 || now - S.t > 4000)) climb.b2bSend = null;
+  if (b2b < 1 && !climb.b2bSend) return;
   const sk = boardSkinOn(), R = sk ? skinRects() : null;
   const edge = sk ? R.frame.x + cell * .2 : -cell * .3 - genL();                  // 標示靠著盤面左緣（星星稍微壓到框）
-  // 官方 Kc.generic.ns.b2b（generic 板子）：文字 size 22、靠右、頂端 y 220；有蓄力星星時星星中心在 (−14−10a, 229)、直徑 92×22/50×a＝40.5a，
-  //   文字右緣退到 −25−25a；a＝clamp((btb−at+1)/6, 1, 4)（btb＝本站 b2b＋1、at＝4）
-  const gu = cell / 30, ga = b2bL(b2b), gx = -genL();
+  // 官方 Kc.generic.ns.b2b：文字 size 22、靠右、頂端 y 220；星星中心 (−14−10a, 229)、直徑 92×22/50×a＝40.5a；文字右緣 −25−25a；a＝clamp((B2B−3)/6, 1, 4)
+  // 畫在鋪滿視窗的 popfx 上：盤面畫布左邊只有 HOLD 那麼寬，大星星和「B2B X40」會被切掉（以前只好把字擠到星星上面）
+  const P = popCtxKeep(ctx);
+  const gu = cell / 30, gx = -genL(), lab = cell * 22 / 30;
   const cy = sk ? R.frame.y + R.frame.h * .36 : (H - VISIBLE) * cell + 229 * gu;
-  const now = performance.now(), sv = surgeOf(b2b), base = chargeBase(), charged = surgeOn() && b2b >= 4, col = b2bColor(charged ? b2b : 0);
-  const pop = climb.b2bPop ? Math.max(0, 1 - (now - climb.b2bPop) / 150) : 0;
-  const lab = cell * 22 / 30;                                             // 官方 size 22（1 格＝30u）
-  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
-  ctx.font = `600 ${lab}px ${CANVAS_FONT}`; try { ctx.letterSpacing = (lab * 10 / 22 * .35).toFixed(1) + 'px'; } catch(e){}
-  ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 4;
-  if (!charged){                                                          // 1–3：金色文字
-    ctx.fillStyle = col;
-    if (!clearShowsB2B()) ctx.fillText(`B2B x${b2b}`, sk ? edge - cell * .3 : gx - 10 * gu, cy); ctx.restore(); return;
+  const base = chargeBase();
+  if (climb.b2bSend){                                                       // 官方 down_send：放出 SURGE
+    const q = (now - S.t) / 1000, ga = b2bL(S.prev), d = 40.48 * ga * gu, scx = sk ? edge - d * .42 : gx - (14 + 10 * ga) * gu;
+    const blink = q < .4 ? Math.floor(q / .2) % 2 === 0 ? (q % .2 < .1 ? 1 : 0) : (q % .2 < .1 ? 1 : 0) : 0;
+    const ta = q < 2.4 ? ((q / .4) % 1 < .5 ? 1 : 0) : Math.max(0, 1 - (q - 2.4) / 1.6);
+    if (ta > 0){ P.save(); P.globalAlpha *= ta; b2bLabel(P, sk ? edge - cell * .3 : gx - 10 * gu, cy, lab, base === 3 ? '' : 0, '#fff', scx, cy - d * .62 - lab * .3); P.restore(); }
+    if (q < .5){ const k = b2bKey(q / .5, 1, 1.6, 0); if (k > .01) b2bStar(P, scx, cy, d * k, 99, '', true, 0, '#fff'); }
+    if (q < .8){ const k = b2bKey(q / .8, 1, 4, 0); if (k > .01){ P.save(); P.globalAlpha *= Math.min(1, 2 * (1 - q / .8)); b2bNum(P, scx, cy, d, surgeOf(S.prev), true, '#fff', k); P.restore(); } }
+    if (!S.fx){ S.fx = true; const o = opXY(scx / cell, cy / cell); if (o) elPlay('b2bcharge_ticking', { x: o.x, y: o.y, power: 2 * Math.min(1, Math.max(0, (S.prev - 3) / 30)), tint: 0xffffff, dT: 60 }); }
+    return;
   }
-  const d = 40.48 * ga * gu, scx = sk ? edge - d * .42 : gx - (14 + 10 * ga) * gu, lx = sk ? scx - d * .55 : gx - (25 + 25 * ga) * gu;
-  if (hasMod('warlock')){ drawB2BWarlock(sv, d * (1 + .18 * pop), scx, cy, edge, now); ctx.restore(); return; }
+  const ga = b2bL(b2b), sv = surgeOf(b2b), charged = surgeOn() && b2b >= 4, col = b2bColor(charged ? b2b : 0);
+  if (!charged){                                                          // 1–3：金色文字
+    if (!clearShowsB2B()) b2bLabel(P, sk ? edge - cell * .3 : gx - 10 * gu, cy, lab, b2b, col, (sk ? edge - cell * .3 : gx - 10 * gu) - cell, cy - lab);
+    return;
+  }
+  // 動畫：up（0.15 秒：星星 1→1.2→1、數字 1→1.4→1、字往左再回來）／up_charged（剛滿 4，0.25 秒：星星 0→1.4→1、數字 0→1.6→1、字從 −10 甩到 −55−35a 再回來）
+  const pq = climb.b2bPop ? (now - climb.b2bPop) / (climb.b2bChg ? 250 : 150) : 9, chg = climb.b2bChg && pq < 1;
+  const sS = pq < 1 ? (chg ? b2bKey(pq, 0, 1.4, 1) : b2bKey(pq, 1, 1.2, 1)) : 1, nS = pq < 1 ? (chg ? b2bKey(pq, 0, 1.6, 1) : b2bKey(pq, 1, 1.4, 1)) : 1;
+  const d = 40.48 * ga * gu, scx = sk ? edge - d * .42 : gx - (14 + 10 * ga) * gu;
+  const lx0 = sk ? scx - d * .55 : gx - (25 + 25 * ga) * gu;
+  const lx = pq < 1 ? (chg ? b2bKey(pq, sk ? edge - cell * .3 : gx - 10 * gu, lx0 - (30 + 10 * ga) * gu, lx0) : b2bKey(pq, lx0, lx0 - 20 * gu, lx0)) : lx0;
+  if (hasMod('warlock')){ ctx.save(); drawB2BWarlock(sv, d * sS, scx, cy, edge, now); ctx.restore(); return; }
   // 官方：at === base+1（TL／ZEN）只寫「B2B X」，其餘（QP）寫「B2B X<t>」
-  ctx.fillStyle = col;
-  const lt = clearShowsB2B() ? '' : base === 3 ? 'B2B x' : `B2B x${b2b}`, lw = ctx.measureText(lt).width;
-  if (lx - lw < -GUTL() * cell + 4){ ctx.textAlign = 'center'; ctx.fillText(lt, scx, cy - d * .62); ctx.textAlign = 'right'; }   // 左邊放不下（手機）→ 放到星星上面
-  else ctx.fillText(lt, lx - pop * 20 * gu, cy);
-  ctx.restore();
-  b2bStar(ctx, scx, cy, d, b2b, sv, b2b >= 11 - base, pop);
+  if (!clearShowsB2B()) b2bLabel(P, lx, cy, lab, base === 3 ? '' : b2b, col, scx, cy - d * sS * .62 - lab * .3);
+  const bright = b2b >= 11 - base;
+  b2bStar(P, scx, cy, d * sS, b2b, '', bright);
+  b2bNum(P, scx, cy, d, sv, bright, col, nS);
+  // 星星周圍的火花（官方 progress：每幀 b2bcharge_ticking，tint＝現在的顏色）
+  const dt = climb.b2bTk ? Math.min(100, now - climb.b2bTk) : 16; climb.b2bTk = now;
+  const o = opXY(scx / cell, cy / cell); if (o) elPlay('b2bcharge_ticking', { x: o.x, y: o.y, power: Math.min(1, Math.max(0, (b2b - 3) / 30)), tint: b2bHex(col), dT: dt * .06 });
 }
 // 別人盤面（QP 觀戰、TL 對手）的 B2B／SURGE 標示：跟你自己的 drawB2BBurst 同一套（金字 → 12 角星＋SURGE 數字、電路紋），座標和格子大小用傳進來的
 function drawSurgeAt(c, edge, cy, cs, n, qp, hideLabel, minX = -Infinity){
@@ -11469,7 +11516,7 @@ function lockPiece(){
   if (r.cleared > 0){
     combo++;
     b2b = difficult ? b2b + 1 : -1;
-    if (difficult && climb) climb.b2bPop = performance.now();
+    if (difficult && climb){ climb.b2bPop = performance.now(); climb.b2bChg = b2b === 4; }   // 剛滿 4＝官方 up_charged（星星從 0 彈出來）
     if (isPC){ shout('allclear', 'ALL\nCLEAR'); bgCircle(); }                               // 官方 fx("allclear")：Strings.extra.clear，只有盤面中間的大字，左邊動作字沒有這一行
     // 官方：有 B2B 充能（TL／QP）時不出 back-to-back 字（看旁邊的 B2B 計數）；其他模式寫 back-to-back，第 3 次起加 X2、X3…
     if (b2b > 0 && !TC() && !(climb && surgeOn())) push(b2b >= 2 ? `back-to-back X${b2b}` : 'back-to-back', '#f7d33e', 'sm');
@@ -15268,6 +15315,13 @@ function popCtx(){
 }
 function popClear(){ const c = document.getElementById('popfx'); if (c && c._dirty){ c._dirty = false; const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); } }
 function drawAtkPops(){ drawAtkPopsOn(popCtx()); }
+// 同一張 popfx，但這一幀已經清過（攻擊數字先畫）就不再清：B2B 標示疊在上面
+function popCtxKeep(ctx){
+  const c = document.getElementById('popfx');
+  if (!c || !c._dirty) return popCtx();
+  const x = c.getContext('2d'), dpr = c.width / Math.max(1, innerWidth), bc = ctx.canvas, r = bc.getBoundingClientRect(), m = ctx.getTransform(), sx = r.width / bc.width * dpr, sy = r.height / bc.height * dpr;
+  x.setTransform(m.a * sx, m.b * sy, m.c * sx, m.d * sy, r.left * dpr + m.e * sx, r.top * dpr + m.f * sy); return x;
+}
 function drawAtkPopsOn(ctx){
   const now = performance.now(), hunF = (w, px) => `${w} ${px}px "TP-HUN", ${CANVAS_FONT}`;
   const cx0 = W / 2, cy0 = H - VISIBLE / 2, top = H - VISIBLE;
@@ -15901,6 +15955,7 @@ function climbOnLock(res){
       const pb = res.prevB2b + 1;                                               // 官方 tetrio.js：btb ≥ at+20／+8／+4／>at → blast 4／3／2／1（at = 4）
       sfxEv('surge', 'b2bcharge_blast_' + (pb >= 24 ? 4 : pb >= 12 ? 3 : pb >= 8 ? 2 : 1), 'btb_break');
       if (clearMsg) clearMsg.lines.push({ text:`SURGE x${n}`, color:'#fff2b0', size:'sm' });
+      climb.b2bSend = { t: performance.now(), prev: res.prevB2b };                // 官方 down_send：星星變白放大消失、字閃白
     } else if (res.prevB2b < 4 && b2b >= 4 && surgeOn()) sfxEv('surgestart', 'b2bcharge_start');
     if (b2b >= 4 && b2b > res.prevB2b && surgeOn()){ const bt = b2b + 1;   // 官方：蓄力中每次 B2B 一聲 b2bcharge_1–4
       setTimeout(() => sfxEv('surgecharge', 'b2bcharge_' + (bt > 24 ? 4 : bt > 12 ? 3 : bt > 8 ? 2 : 1)), 30);
