@@ -8858,7 +8858,7 @@ function lbGoalEval(G, b, gN){
   }
   return 0;
 }
-const LBW = { holes:3.5, cover:1.3, bump:0.2322, rowT:0.3318, sum:0.0032, danger:1.2, well:0.2642, tsd:8.6557, tst:20, atk:3.8596, burn:5.076, b2b:20, tspin:0.9273, pc:11.9621, chain:5, b2bLv:4, beam:12, depth:6, b2bSafe:20, pillar:3, newHole:6, well2:8, tstPot:0, relAt:20, relH:20 };   // relAt：B2B 接到這麼長之後，鏈的價值不再往上加 → 搜尋會在方便的時候斷 B2B 放 Surge（以前永遠不放，Surge 存到死；離線對戰實際打出的每顆攻擊 0.75→0.80）   // pillar：倒數第二欄當井、最外欄是柱子 → 扣分（bench：柱子盤面 5%→0.4%，B2B 斷 0.44→0.11／100 顆）   // b2bSafe 4→14：實戰盤面 hpad=4＋排隊垃圾，舊值疊 6 行就完全不管 B2B（使用者：一直 PC／單消不走 B2B）   // 權重：自我對局 (1+2)-ES 自動調參（深度 6、beam 20；乾淨盤面＋少量垃圾、含 QP 的 Surge／Single 規則）；驗證集每顆攻擊 乾淨 0.82／少垃圾 0.81
+const LBW = { holes:3.5, cover:1.3, bump:0.2322, rowT:0.3318, sum:0.0032, danger:1.2, well:0.2642, tsd:8.6557, tst:20, atk:3.8596, burn:5.076, b2b:20, tspin:0.9273, pc:11.9621, chain:5, b2bLv:4, beam:12, depth:6, b2bSafe:17, pillar:3, newHole:6, well2:8, tstPot:0, relAt:20, relH:20 };   // relAt：B2B 接到這麼長之後，鏈的價值不再往上加 → 搜尋會在方便的時候斷 B2B 放 Surge（以前永遠不放，Surge 存到死；離線對戰實際打出的每顆攻擊 0.75→0.80）   // pillar：倒數第二欄當井、最外欄是柱子 → 扣分（bench：柱子盤面 5%→0.4%，B2B 斷 0.44→0.11／100 顆）   // b2bSafe 4→14：實戰盤面 hpad=4＋排隊垃圾，舊值疊 6 行就完全不管 B2B（使用者：一直 PC／單消不走 B2B）   // 權重：自我對局 (1+2)-ES 自動調參（深度 6、beam 20；乾淨盤面＋少量垃圾、含 QP 的 Surge／Single 規則）；驗證集每顆攻擊 乾淨 0.82／少垃圾 0.81
 // 復活任務模式用的權重（上一輪調參的結果：比較不執著 B2B，任務完成率比較高）
 // 活動方塊（五連塊／六連塊／MUTATION）：B2B、T-Spin 洞、TST、開局這套全部是照四連塊調的——五連塊會一直留 T-Spin 洞、不肯普通消行而疊死（使用者回報）。
 // 換成保命權重：不扣普通消行、不獎勵 TSD／TST／井、洞跟高度扣重；spin（卡死轉進去）照樣靠攻擊分加分
