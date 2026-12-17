@@ -4270,6 +4270,7 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
       <div class="crow ost vol" title="The volume at which music and jingles play."><span class="lbl">MUSIC</span><div class="trk"><small></small><input type="range" class="rng" id="bgmVol" min="0" max="150" step="1"><small></small></div><div class="val"><b class="num sfxv" id="bgmVolTxt"></b><i class="unit">%</i></div></div>
       <div class="crow ost vol" title="The volume at which sound effects play."><span class="lbl">SFX</span><div class="trk"><small></small><input type="range" class="rng" id="sfxVol" min="0" max="150" step="1"><small></small></div><div class="val"><b class="num sfxv" id="sfxVolTxt"></b><i class="unit">%</i></div></div>
       <div class="crow" title="Replace TETR.IO's sound effects with another pack. Sounds the pack doesn't have stay as TETR.IO's."><span class="lbl">SOUND PACK</span><div class="val"><select id="sfxPack"><option value="">TETR.IO</option><option value="hangame">HANGAME</option></select></div></div>
+      <div class="crow" id="wyDl" hidden title="Download the PPT block skin and the HANGAME sound pack as files."><span class="lbl">DOWNLOAD</span><div class="val sksel"><button id="wyDlPpt" class="skinfetch">PPT SKIN</button><button id="wyDlHg" class="skinfetch">HANGAME SFX</button></div></div>
       <div class="crow ost" title="How much stereo to apply. A value of 0% means all sound is centered, whereas a value of 100% plays sounds that happen aside your board on different ears."><span class="lbl">stereo</span><div class="trk"><small></small><input type="range" class="rng" id="oStereo" min="0" max="100" step="1" value="50"><small></small></div><div class="val"><b class="num"></b><i class="unit">%</i></div></div>
       <label class="ck" title="Whether to allow scrolling ingame (or holding ALT and scrolling anywhere) to change the volume."><input type="checkbox" id="oScrollVol" checked><i></i><span>scroll to change volume</span></label>
       <label class="ck" title="If enabled, the background music will be muted when TETR.IO is minimized or tabbed away."><input type="checkbox" id="oMuteHidden" checked><i></i><span>mute music when hidden</span></label>
@@ -19746,6 +19747,31 @@ $('sfxClear').onclick = async () => {
   try { await sfxStore('del'); } catch(e){}
   renderSfx(); notice('SOUND EFFECTS REMOVED');
 };
+// 只有 WUYULA 看得到：下載 PPT 方塊皮膚（SVG）和 HANGAME 音效包（ZIP，只存不壓縮）
+function zipStore(files){   // files: [{ name, data: Uint8Array }]
+  const T = zipStore.t || (zipStore.t = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }));
+  const crc = d => { let c = ~0; for (let i = 0; i < d.length; i++) c = T[(c ^ d[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const f of files){
+    const nm = enc.encode(f.name), c = crc(f.data), n = f.data.length;
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true);
+    h.setUint32(14, c, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, nm.length, true);
+    parts.push(h.buffer, nm, f.data);
+    const e = new DataView(new ArrayBuffer(46)); e.setUint32(0, 0x02014b50, true); e.setUint16(4, 20, true); e.setUint16(6, 20, true); e.setUint16(8, 0x800, true);
+    e.setUint32(16, c, true); e.setUint32(20, n, true); e.setUint32(24, n, true); e.setUint16(28, nm.length, true); e.setUint32(42, off, true);
+    cen.push(e.buffer, nm); off += 30 + nm.length + n;
+  }
+  const cl = cen.reduce((a, b) => a + b.byteLength, 0), z = new DataView(new ArrayBuffer(22));
+  z.setUint32(0, 0x06054b50, true); z.setUint16(8, files.length, true); z.setUint16(10, files.length, true); z.setUint32(12, cl, true); z.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, z.buffer], { type: 'application/zip' });
+}
+const dataUriBytes = u => { const b = atob(u.slice(u.indexOf(',') + 1)), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; };
+{ const row = $('wyDl'); if (row && !LOCAL_P && String(loadProfile().name || '').toUpperCase() === 'WUYULA'){
+    row.hidden = false;
+    $('wyDlPpt').onclick = () => downloadBlob(new Blob([dataUriBytes(BUILTIN_SKINS.ppt.svg)], { type: 'image/svg+xml' }), 'ppt-skin.svg');
+    $('wyDlHg').onclick = () => { const fs = Object.keys(ASSET_URI).filter(k => k.startsWith('sfxpack/hangame/')).map(k => ({ name: k.slice(16), data: dataUriBytes(ASSET_URI[k]) }));
+      downloadBlob(zipStore(fs), 'hangame-sfx.zip'); notice(`HANGAME SFX: ${fs.length} FILES`); };
+  } }
 { const sel = $('sfxPack'); let v = ''; try { v = localStorage.getItem('bp:sfxpack') || ''; } catch(e){}
   if (sel){ sel.value = SFX_PACKS[v] ? v : ''; sel.onchange = async () => { audioCtx(); await sfxPackUse(sel.value); notice(sel.value ? `SOUND PACK: ${SFX_PACKS[sel.value].name}` : 'SOUND PACK: TETR.IO'); sfxEv('rotate', 'rotate'); }; }
   if (SFX_PACKS[v]){ const go = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); sfxPackUse(v); };   // 解碼要 AudioContext：等第一次點擊／按鍵
