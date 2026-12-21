@@ -4338,6 +4338,8 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
       <section class="acc" data-acc="ovideo">
         <button class="acc-h"><i></i>VIDEO &amp; INTERFACE</button>
         <div class="acc-b">
+      <label class="ck" title="If checked, most holiday cheer will be disabled. You're boring."><input type="checkbox" id="oGrinch"><i></i><span>i'm a grinch (disable most holiday cheer)</span></label>
+      <label class="ck" title="If checked, there won't be any snow on your stack. The salt is directly sourced from Tetra League Season 2."><input type="checkbox" id="oNoSnowcaps"><i></i><span>add salt to the board (prevent snow accumulating on it)</span></label>
       <div class="segrow"><span>GRAPHICS</span><div class="seg" data-target="oGraphics"><button data-v="minimal">MINIMAL</button><button data-v="low">LOW</button><button data-v="medium">MEDIUM</button><button data-v="high">HIGH</button><button data-v="ultra">ULTRA</button></div></div>
       <div class="truth"><select id="oGraphics"><option value="minimal">MINIMAL</option><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high" selected>HIGH</option><option value="ultra">ULTRA</option></select></div>
       <div class="segrow"><span>CACHING</span><div class="seg" data-target="oCaching"><button data-v="low">OFF</button><button data-v="medium">BALANCED</button></div></div>
@@ -6131,7 +6133,9 @@ function skinKind(){
   if (boardSkins.normal) return 'normal';
   return boardSkins.rev ? 'rev' : null;
 }
-const boardImg = () => { const k = skinKind(); return boardSkins[k] || (k && typeof TIO_X !== 'undefined' && TIO_X[k]) || null; };
+const boardImg = () => { const k = skinKind();
+  if ((!k || k === 'normal') && typeof frostyOn === 'function' && frostyOn()){ const f = frostTex('frosty_base'); if (f) return f; }   // 聖誕節／WORKSHOP CRAFTING：官方 zenith/frosty/base.png
+  return boardSkins[k] || (k && typeof TIO_X !== 'undefined' && TIO_X[k]) || null; };
 const zenBoard = () => !!(climb && climb.kind === 'qp' && !(climb.custom && !climb.custom.tower));   // 官方：只有 QP（zenith）用 skins/board/zenith；40L／BLITZ／ZEN／TL／CUSTOM／房間都是 generic
 const genBoard = () => mode === 'sim' && !!climb && !zenBoard();                       // 官方 generic 板子是九宮格，任何寬高都能用
 const boardSkinOn = () => !!boardImg() && mode === 'sim' && zenBoard();               // 官方 zenith 板子（base.2x）也是九宮格：雪球 4×4～20×20 一樣用
@@ -6618,11 +6622,12 @@ function drawSnowLights(R){
 function drawSkinPanels(){
   const R = skinRects(), noH = noHoldPanel(), noN = ascPanels() && nextSlots() === 0;
   if (!noH) atlasDraw(ctx, 'holdBg', R.holdIn); if (!noN) atlasDraw(ctx, 'queueBg', R.nextIn);
+  const FR = boardImg() === frostTex('frosty_base') && !!frostTex('frosty_base'), LT = FR ? frostLights() : null;   // 聖誕盤面：HOLD／NEXT 換成有燈串的框，燈 A／B 輪流亮
   if (!noH){ ctx.save(); ctx.globalAlpha = holdUsed ? .45 : 1;
-    atlasDraw(ctx, 'hold', R.hold);
+    if (FR){ frostPanel(ctx, 'hold', R.hold); frostPanel(ctx, 'holdA', R.hold, LT[0]); frostPanel(ctx, 'holdB', R.hold, LT[1]); } else atlasDraw(ctx, 'hold', R.hold);
     if (holdType) drawMini(holdType, R.holdIn, 1);
     ctx.restore(); }
-  if (!noN){ atlasDraw(ctx, 'next', R.next);
+  if (!noN){ if (FR){ frostPanel(ctx, 'next', R.next); frostPanel(ctx, 'nextA', R.next, LT[0]); frostPanel(ctx, 'nextB', R.next, LT[1]); } else atlasDraw(ctx, 'next', R.next);
     const q = $('bagMode').checked ? nextList() : [];
     q.forEach((t, i) => drawMini(t, { x:R.nextIn.x, y:R.nextIn.y + i * R.nextIn.h / R.nN, w:R.nextIn.w, h:R.nextIn.h / R.nN }, 1)); }
   if (climb && climb.snow) drawSnowLights(R);
@@ -6842,6 +6847,7 @@ function genUnder(X = ctx){
 }
 // 官方 Kc.zenith.ns.Board 繼承 generic：QP 的 zenith 盤面一樣有 generic grid.png 這層網子
 function genGrid(X = ctx, G = genTex('gGrid')){
+  if (X === ctx && typeof frostyOn === 'function' && frostyOn()) G = frostTex('frosty_grid') || G;   // 聖誕盤面：frosty2023/grid.png（同樣的切法）
   const top = (H - VISIBLE) * cell;
   if (G && showGrid){
     X.save(); X.globalAlpha = Math.min(1, optN('oGridVis') / 100);
@@ -10311,7 +10317,7 @@ function drawFrame(){
       ctx.restore();
     }
   }
-  if (mode === 'sim' && climb && climb.snow) drawSnowCaps();
+  if (snowcapsOn()) drawFrostCaps(); else if (mode === 'sim' && climb && climb.snow) drawSnowCaps();   // 聖誕節：官方雪帽貼圖
   if (mode === 'sim' && climb) drawWindupAlert();
   if (mode === 'sim' && climb && !climb.over){ drawDanger(); drawSirenEls(); drawProEls(); drawReplayTag(); drawDeathHud(); }
   fxDraw(); shockDraw();
@@ -11566,6 +11572,7 @@ function lockPiece(){
   if (toyAt) push(climb.elf.toy.name.toUpperCase() + ' BUILT', '#ffd77a', 'sm');
   if (TC()){ combo = -1; b2b = -1; }                                        // A TRUE CLASSIC：沒有 combo／B2B
   lockSfx(r.cleared, spin, difficult, prevCombo, prevB2b, isPC, combo);
+  if (r.cleared) frostAct(isPC ? 300 : difficult ? 250 : 130);
   if (climb && !climb.over && climb.rs){ rsCheck('piece', lockInfo.type || (lockInfo.cells && lockInfo.cells.t)); if (r.cleared) rsCheck('clear'); if (spin) rsCheck('spin'); }
   if (spin && climb && !climb.over && sunHas('nospin')){                  // REQUIEM F2：TALENTLESS——做出任何 spin（含 mini）直接冒 5 行垃圾
     climbInsert(5, false, true); sfxEv('no', 'no'); push('TALENTLESS · +5', '#ff4a5a', 'sm'); }
@@ -15634,6 +15641,50 @@ function koName(){
 }
 // 實機：盤面下半部一個「這一串爬了多少公尺」的累計數字（+26.5 → +37.5 → +72.5），停 2.5 秒沒加就淡掉
 function altGain(d){ if (!(d > 0.05) || !climb) return; if (d >= 2) sfxEv('whirl', 'speed_tick_whirl', .6); /* 官方：一次 ≥2 的爬升加成 */ const now = performance.now(), G = climb.gainFx; climb.gainFx = { v: (G && now - G.t < 2500 ? G.v : 0) + d, t: now }; }
+/* ===== 聖誕節（官方 christmas/2026）=====
+   · QP 盤面換成 zenith/frosty/base.png（HOLD／NEXT 框上有燈串）；WORKSHOP CRAFTING 一定用，其他 QP 在聖誕期間用（勾 I'M A GRINCH 就不用）
+   · 燈泡：官方 lp.frosty2023.ns.next／hold 兩組燈（A／B）用 sin 輪流亮；消行時 power 上升、閃得更快更亮（next.action：B2B 250、一般 130、ALL CLEAR 300）
+   · 方塊積雪：frosty2023-snowcaps.png 四種雪帽（單格／左端／中間／右端），官方所有盤面都有（I'M A GRINCH 或 ADD SALT 關掉） */
+const HOLIDAY = () => { const d = new Date(); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6); };
+const grinchOn = () => !!opt('oGrinch');
+const frostyOn = () => !!(climb && mode === 'sim' && climb.kind === 'qp' && !(climb.custom && !climb.custom.tower) && (climb.elf || (HOLIDAY() && !grinchOn())));
+const FROST = { img:{}, lt:0, lp:0, la:0, lnow:0 };
+function frostTex(k){ let im = FROST.img[k]; if (!im){ im = FROST.img[k] = new Image(); im.src = asset('events/' + k + '.webp'); } return im.complete && im.naturalWidth ? im : null; }
+// frosty 的 HOLD／NEXT 比一般 zenith 圖集多了燈串那一圈：官方 (49,69,610,630)／(2539,69,610,1734)；燈 A／B 是同大小的另外兩張
+const FROST_AT = { hold:[49,69,610,630], next:[2539,69,610,1734], holdA:[19,2511,610,630], holdB:[19,3152,610,630], nextA:[667,2359,610,1734], nextB:[1279,2359,610,1734] };
+function frostPanel(c, key, r, alpha = 1){
+  const im = frostTex('frosty_base'); if (!im || alpha <= .001) return;
+  const f = im.width / 4096, a = FROST_AT[key], hold = key.startsWith('hold'), k = r.w / 540;
+  c.save(); c.globalAlpha *= alpha;
+  if (hold) c.drawImage(im, a[0]*f, a[1]*f, a[2]*f, a[3]*f, r.x - 71*k, r.y - 71*k, 610*k, r.h + 140*k);
+  else nine(c, im, a[0]*f, a[1]*f, a[2]*f, a[3]*f, 0, 252*f, 0, 252*f, r.x - k, r.y - 71*k, 610*k, r.h + 140*k, k / f);
+  c.restore();
+}
+function frostAct(n){ if (opGfx() !== 'minimal') FROST.lp = Math.min(500, FROST.lp + n); }
+// 每幀：官方 progress(e)，e＝幀數
+function frostLights(){
+  const now = performance.now(), e = FROST.lnow ? Math.min(6, (now - FROST.lnow) / (1000 / 60)) : 1; FROST.lnow = now;
+  if (opGfx() === 'minimal') return [1, 1];
+  FROST.lt += e * Math.min(8, 1 + FROST.lp / 50);
+  const t = Math.min(1, FROST.lp / 100); FROST.la = FROST.la < t ? Math.min(FROST.la + .2 * e, t) : t; FROST.lp = Math.max(0, FROST.lp - 1.3 * e);
+  const hot = climb && (climb.fire || 0) >= 500 ? 1 : .8, sn = Math.sin(FROST.lt / 15);
+  let a = .4 * FROST.la + Math.max(0, Math.min(1, 1.6 * (sn + .35))) * hot, b = .4 * FROST.la + Math.max(0, Math.min(1, 1.6 * (.35 - sn))) * hot;
+  if (dangerNow){ a *= .4 * Math.random() + .8; b *= .4 * Math.random() + .8; }
+  return [Math.max(0, Math.min(1, a)), Math.max(0, Math.min(1, b))];
+}
+const snowcapsOn = () => mode === 'sim' && !!climb && HOLIDAY() && !grinchOn() && !opt('oNoSnowcaps') && !(climb && (hasMod('invisible') || hasMod('exile')));
+// 官方 stack overlay：方塊上面是空的就戴雪帽；左右鄰格也戴的話接起來（Kc 右端／jc 左端／qc 中間／Xc 單格）
+const SNOWCAP = { one:[380,10,115,115,10,17], L:[11,4,110,124,18,23], M:[125,5,92,128,0,22], R:[221,6,108,119,0,21] };
+function drawFrostCaps(){
+  const im = frostTex('frosty_snowcaps'); if (!im) return;
+  const g = grid(), top0 = H - VISIBLE, f = im.width / 512, s = cell / 92;
+  const cap = (x, y) => x >= 0 && x < W && g[y * W + x] && (y === 0 || !g[(y - 1) * W + x]);
+  for (let y = top0; y < H; y++) for (let x = 0; x < W; x++){
+    if (!cap(x, y)) continue;
+    const l = cap(x - 1, y), r = cap(x + 1, y), a = SNOWCAP[l && r ? 'M' : l ? 'R' : r ? 'L' : 'one'];
+    ctx.drawImage(im, a[0]*f, a[1]*f, a[2]*f, a[3]*f, x * cell - a[4] * s, y * cell - a[5] * s, a[2] * s, a[3] * s);
+  }
+}
 /* ===== WORKSHOP CRAFTING（官方活動 mod「elf」，tetrio.js 1.7.10 christmas/2026）=====
    官方規則（ElfNewToy／ElfFindToyMatch／ElfTest）：
    · 右邊給一張玩具訂單：一個由「指定顏色方塊」拼成的圖形，打 ✕ 的格子必須是空的
@@ -15726,11 +15777,7 @@ function elfRecord(){
     if (!(b.alt >= climb.alt)) { b.alt = climb.alt; b.floor = fl; b.toys = E.built; b.at = Date.now(); }
     b.maxToys = Math.max(b.maxToys || 0, E.built); localStorage.setItem('bp:elfBest', JSON.stringify(b)); } catch(e){}
 }
-/* --- 右邊的訂單卡（官方 lp.zenithfrosty.ns.elf：盤面右邊 W+4.5 格、縮放 0.75；這裡用畫的，沒有官方的貼圖） --- */
-function elfStar(c, x, y, r, fill){
-  c.beginPath(); for (let i = 0; i < 10; i++){ const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath();
-  c.fillStyle = fill; c.fill(); c.lineWidth = r * .22; c.strokeStyle = '#000'; c.stroke();
-}
+/* --- 右邊的訂單卡（官方 lp.zenithfrosty.ns.elf：盤面右邊 W+4.5 格、縮放 0.75，貼圖 elf-graphics.png） --- */
 function elfText(c, s, x, y, px, opt2 = {}){
   c.save(); c.font = `600 ${px}px "TP-HUN", "HUN", system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
   const sh = opt2.sh ?? px * .1; c.lineJoin = 'round';
@@ -15738,23 +15785,38 @@ function elfText(c, s, x, y, px, opt2 = {}){
   c.strokeText(s, x, y); c.fillStyle = opt2.col || '#fff'; c.fillText(s, x, y); c.restore();
 }
 const elfEase = (t, a = 1.7) => { t = Math.max(0, Math.min(1, t)); const k = t - 1; return 1 + (a + 1) * k * k * k + a * k * k; };   // 有點彈的 ease-out
-function elfToyCells(c, toy, cx, cy, cs, alpha, tintK, crossFail, t){
+// 官方 elf-graphics.png 的零件（tetrio.js 的 Rectangle）
+const ELF_AT = { request:[0,0,512,512], bag:[0,512,512,512], pomA:[514,907,238,99], pomB:[514,820,192,83], checkmark:[512,280,322,282], cross:[836,282,92,92], newTag:[836,378,153,95],
+  shine:[512,562,256,256], over:[768,562,256,256], cwBg:[710,820,312,39], cwFg:[710,863,312,39] };
+const ELF_TC = {};
+function elfPart(k, tint){                                   // 切一塊；有 tint 就照 Pixi 的乘法上色
+  const im = frostTex('elf_graphics'); if (!im) return null;
+  const id = k + (tint || ''); if (ELF_TC[id]) return ELF_TC[id];
+  const f = im.width / 1024, a = k.startsWith('stars') ? [512, (+k.slice(5) - 1) * 56, 512, 56] : ELF_AT[k], c = document.createElement('canvas');
+  c.width = Math.round(a[2] * f); c.height = Math.round(a[3] * f); const x = c.getContext('2d');
+  x.drawImage(im, a[0]*f, a[1]*f, a[2]*f, a[3]*f, 0, 0, c.width, c.height);
+  if (tint){ x.globalCompositeOperation = 'multiply'; x.fillStyle = tint; x.fillRect(0, 0, c.width, c.height); x.globalCompositeOperation = 'destination-in'; x.drawImage(im, a[0]*f, a[1]*f, a[2]*f, a[3]*f, 0, 0, c.width, c.height); }
+  return ELF_TC[id] = c;
+}
+function elfSpr(c, k, x, y, opt2 = {}){ const p = elfPart(k, opt2.tint); if (!p) return; const a = k.startsWith('stars') ? [0, 0, 512, 56] : ELF_AT[k], sc = opt2.s ?? 1, pv = opt2.pv || [0, 0];
+  c.save(); c.translate(x, y); if (opt2.rot) c.rotate(opt2.rot); c.scale(sc, sc); if (opt2.a != null) c.globalAlpha *= opt2.a; if (opt2.add) c.globalCompositeOperation = 'lighter';
+  c.drawImage(p, -pv[0], -pv[1], a[2], a[3]); c.restore(); }
+function elfToyCells(c, toy, cx, cy, cs, alpha, tintCol, crossFail, t, shadow){
   const ox = cx - toy.w * cs / 2, oy = cy - toy.h * cs / 2;
-  c.save(); c.globalAlpha = alpha * .7; c.fillStyle = '#000';
-  for (const [x, y, k] of toy.data) if (k !== null) c.fillRect(ox + x * cs + cs / 3, oy + y * cs + cs / 3, cs, cs);
-  c.restore(); c.save(); c.globalAlpha = alpha;
-  let ci = 0;
+  if (shadow){ c.save(); c.globalAlpha = alpha * .7; c.fillStyle = '#000'; const d = shadow;
+    for (const [x, y, k] of toy.data) if (k !== null) c.fillRect(ox + x * cs + d, oy + y * cs + d, cs, cs); c.restore(); }
+  c.save(); c.globalAlpha = alpha; let ci = 0;
   for (const [x, y, k] of toy.data){
     const px = ox + x * cs, py = oy + y * cs;
     if (k === null){
       const bad = crossFail && crossFail.includes(ci++), sc = bad ? 1 + Math.abs(Math.sin(t * .006)) : 1, rot = bad ? .2 * Math.sin(t * .006) : 0;
-      c.save(); c.globalAlpha = alpha * (bad ? 1 : .6); c.translate(px + cs / 2, py + cs / 2); c.rotate(rot); c.scale(sc, sc);
-      c.strokeStyle = '#ff2a4a'; c.lineWidth = cs * .2; c.lineCap = 'butt'; const m = cs * .3;
-      c.beginPath(); c.moveTo(-m, -m); c.lineTo(m, m); c.moveTo(m, -m); c.lineTo(-m, m); c.stroke(); c.restore();
+      if (frostTex('elf_graphics')) elfSpr(c, 'cross', px + cs / 2, py + cs / 2, { s: cs / 92 * sc, pv: [46, 46], rot, a: bad ? 1 : .6 });
+      else { c.save(); c.globalAlpha = alpha * (bad ? 1 : .6); c.translate(px + cs / 2, py + cs / 2); c.rotate(rot); c.scale(sc, sc); c.strokeStyle = '#ff2a4a'; c.lineWidth = cs * .2; const m = cs * .3;
+        c.beginPath(); c.moveTo(-m, -m); c.lineTo(m, m); c.moveTo(m, -m); c.lineTo(-m, m); c.stroke(); c.restore(); }
       continue;
     }
     drawCell(c, pkC(k.toUpperCase()), px, py, cs);
-    if (tintK > 0){ c.save(); c.globalAlpha = alpha * tintK * .75; c.fillStyle = '#40ff40'; c.fillRect(px, py, cs, cs); c.restore(); }
+    if (tintCol){ c.save(); c.globalCompositeOperation = 'multiply'; c.fillStyle = tintCol; c.fillRect(px, py, cs, cs); c.restore(); }
   }
   c.restore();
 }
@@ -15764,68 +15826,65 @@ function drawElf(){
   pc.save(); pc.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cr = cv.getBoundingClientRect(), k = cr.width / cv._cssW, cpx = cell * k;
   const bx = cr.left + GUTL() * cell * k, by = cr.top + (H - VISIBLE - VIEW_TOP() + (cv._padRows || 0)) * cell * k;
-  let u = .75 * cpx / 30, x0 = bx + Math.max(W + 4.5, W + GUTR0() + .2) * cpx, y0 = by + cpx;   // 官方位置：W+4.5 格、往下 1 格
+  let u = .75 * cpx / 30, x0 = bx + Math.max(W + 4.5, W + GUTR0() + .2) * cpx, y0 = by + cpx;   // 官方位置：W+4.5 格、往下 1 格、縮放 .75
   // 右邊被 QP 的即時排行擋住時：先縮一點；還是不夠就放到 HOLD 左邊；再不行（手機）縮小放右上角
   const lv = document.getElementById('qplLive'), lvR = lv && lv.getClientRects().length && getComputedStyle(lv).visibility !== 'hidden' ? lv.getBoundingClientRect() : null;
-  const right = lvR && lvR.width && lvR.left > x0 ? lvR.left : innerWidth, need = 512 * u, room = right - x0 - 8;
+  const right = lvR && lvR.width && lvR.left > x0 ? lvR.left : innerWidth, need = 512 * u, room = right - x0 - 8; let compact = false;
   if (room < need * .85){
     const leftEdge = cr.left + 2, roomL = leftEdge - 8;
     if (roomL >= need * .7){ u *= Math.min(1, roomL / need); x0 = leftEdge - 512 * u - 4; }
     else if (room >= need * .55) u *= room / need;
-    else { u = Math.min(innerWidth * .3, need) / 512; x0 = Math.min(innerWidth, right) - 512 * u - 6; y0 = Math.max(6, by - 520 * u); if (y0 + 800 * u > innerHeight) y0 = 6; }
+    else { compact = true; u = Math.min(innerWidth * .3, need) / 512; x0 = Math.min(innerWidth, right) - 512 * u - 6; y0 = Math.max(6, by - 520 * u); if (y0 + 800 * u > innerHeight) y0 = 6; }
   } else if (room < need) u *= room / need;
   pc.translate(x0, y0); pc.scale(u, u);
-  const ui = E.ui, toy = E.toy, star = toy.star;
-  // 袋子與計數（官方 bag 在 (256, 640) 縮放 .65）
-  { const bt = (now - ui.bag) / 300, bs = .65 * (bt < 1 ? 1 + .3 * Math.sin(Math.PI * bt) : 1);
-    pc.save(); pc.translate(256, 640); pc.scale(bs / .65, bs / .65);
-    pc.fillStyle = '#b3122e'; pc.strokeStyle = '#000'; pc.lineWidth = 10;
-    pc.beginPath(); pc.moveTo(-140, -70); pc.lineTo(140, -70); pc.lineTo(170, 120); pc.lineTo(-170, 120); pc.closePath(); pc.fill(); pc.stroke();
-    pc.fillStyle = '#f2f2f2'; pc.fillRect(-150, -98, 300, 36); pc.strokeRect(-150, -98, 300, 36);
-    const sw = Math.max(0, 1 - (now - ui.bag) / 1600), ang = Math.PI / 2 + sw * .5 * Math.sin((now - ui.bag) * .008);
-    pc.save(); pc.translate(90, -98); pc.rotate(ang - Math.PI / 2); pc.fillStyle = '#f2f2f2'; pc.beginPath(); pc.arc(0, -40, 26, 0, Math.PI * 2); pc.fill(); pc.stroke(); pc.restore();
+  const BAG = compact ? [-190, 300, .7] : [256, 640, 1];   // 手機：袋子放到卡片左邊（不然蓋住 NEXT）
+  const ui = E.ui, toy = E.toy, gfxLo = ['minimal', 'low'].includes(opGfx());
+  // 袋子（官方 (256,640) 縮放 .65；放進玩具時 .65→.85→.65、兩顆毛球晃）
+  { const bt = (now - ui.bag) / 300, bs = .65 * (bt < 1 ? 1 + (.85 / .65 - 1) * Math.sin(Math.PI * Math.min(1, bt)) : 1);
+    pc.save(); pc.translate(BAG[0], BAG[1]); pc.scale(bs * BAG[2], bs * BAG[2]); pc.translate(-256, -256);
+    elfSpr(pc, 'bag', 0, 0);
+    if (!ui.sway.length) ui.sway = [{ p: 0, s: 0 }, { p: 0, s: 0 }];
+    [['pomA', 346, 169, 9, 90, .01], ['pomB', 330, 172, 11, 56, .012]].forEach(([kk, px, py, vx, vy, dec], i) => {
+      const S = ui.sway[i], d = (now - ui.bag) / (1000 / 60), sw = Math.max(0, 1 - dec * d), rot = Math.PI / 2 + (ui.bag && !gfxLo ? S.p * sw * Math.sin(d * S.s) : 0);
+      elfSpr(pc, kk, px, py, { pv: [vx, vy], rot }); });
     pc.restore();
-    const cp = (now - ui.cnt) / 250, cs2 = cp < 1 ? 1 + .5 * Math.sin(Math.PI * cp) : 1;
-    pc.save(); pc.translate(256, 640); pc.scale(cs2, cs2); elfText(pc, String(E.shown ?? E.built), 0, 0, 100, { sh: 7 }); pc.restore();
-    elfText(pc, (E.shown ?? E.built) === 1 ? 'TOY BUILT' : 'TOYS BUILT', 256, 720, 28, { sh: 4 }); }
-  // 訂單卡：開局 0→1、換單 1→0→1（官方 .2 秒縮掉、.5 秒彈回）
+    const cp = (now - ui.cnt) / 250, cs2 = cp < 1 ? 1 + .5 * Math.sin(Math.PI * cp) : 1, n = E.shown ?? E.built;
+    pc.save(); pc.translate(BAG[0], BAG[1]); pc.scale(cs2 * BAG[2], cs2 * BAG[2]); elfText(pc, String(n), 0, 0, 100, { sh: 7 }); pc.restore();
+    elfText(pc, n === 1 ? 'TOY BUILT' : 'TOYS BUILT', BAG[0], BAG[1] + 80 * BAG[2], 28 * BAG[2], { sh: 4 }); }
+  // 訂單卡：開局 0→1、換單 1→0→1（官方 .2 秒縮掉、.5 秒彈回）；縮放的支點是卡片下緣中間 (256,512)
   let sc = 1;
   if (ui.pop && now < ui.pop) sc = 0; else if (ui.pop && now < ui.pop + 500) sc = elfEase((now - ui.pop) / 500);
   if (ui.next){ const d = now - ui.next; if (d < 200) sc = 1 - d / 200; else if (d < 700) sc = elfEase((d - 200) / 500); }
-  const shownToy = ui.next && now - ui.next < 200 && ui.prevToy ? ui.prevToy : toy;
-  if (!(ui.next && now - ui.next < 200)) ui.prevToy = toy;
+  const old = ui.next && now - ui.next < 200 && ui.prevToy, shownToy = old ? ui.prevToy : toy;
+  if (!old) ui.prevToy = toy;
   if (sc > .01){
-    const st = shownToy.star, tint = ELF_STAR_TINT[st] || ELF_TINT[(E.built - (E.complete ? 1 : 0)) % 2];
+    const st = shownToy.star, isCur = shownToy === toy, done = isCur && E.complete;
+    const tint = ELF_STAR_TINT[st] || ELF_TINT[(E.built - (done ? 1 : 0)) % 2];
     pc.save(); pc.translate(256, 512); pc.scale(sc, sc); pc.translate(-256, -512);
-    // 光芒（3★ 以上）
-    if (st >= 3 && !['minimal', 'low'].includes(opGfx())){ pc.save(); pc.translate(256, 289); pc.globalCompositeOperation = 'lighter';
-      for (const [sp, al, col, sz] of [[.003, .3, '#ffffff', 1.5], ...(st >= 4 ? [[-.001874, .3, st >= 5 ? '#ff0073' : '#ffffff', 1.2]] : [])]){
-        pc.save(); pc.rotate(now / 16.67 * sp); pc.globalAlpha = al; pc.fillStyle = col;
-        for (let i = 0; i < 12; i++){ pc.rotate(Math.PI / 6); pc.beginPath(); pc.moveTo(0, 0); pc.lineTo(-14 * sz, -128 * sz); pc.lineTo(14 * sz, -128 * sz); pc.closePath(); pc.fill(); }
-        pc.restore(); }
-      pc.restore(); }
-    // 卡片
-    pc.fillStyle = tint; pc.strokeStyle = '#000'; pc.lineWidth = 12;
-    pc.beginPath(); pc.moveTo(40, 20); pc.lineTo(472, 20); pc.lineTo(492, 500); pc.lineTo(20, 500); pc.closePath(); pc.fill(); pc.stroke();
-    pc.fillStyle = 'rgba(0,0,0,.28)'; pc.fillRect(56, 140, 400, 296);
-    pc.fillStyle = 'rgba(255,255,255,.12)'; pc.fillRect(40, 26, 432, 22);
-    elfText(pc, shownToy.name.length >= 20 ? shownToy.name.toLowerCase() : shownToy.name.toUpperCase(), 256, 74, shownToy.name.length >= 16 ? 26 : 32, { sh: 3 });
-    for (let i = 0; i < st; i++) elfStar(pc, 256 + (i - (st - 1) / 2) * 50, 112, 20, st >= 5 ? '#ff4a9a' : st >= 4 ? '#ffb020' : '#ffd84a');
+    elfSpr(pc, 'request', 0, 0, { tint });
+    elfText(pc, shownToy.name.length >= 20 ? shownToy.name.toLowerCase() : shownToy.name.toUpperCase(), 256, 74, 32, { sh: 3 });
     if (!E.seenEver) E.seenEver = new Set(elfSeenAll());
-    if (!E.seen.includes(shownToy.id) && !E.seenEver.has(shownToy.id)){ pc.save(); pc.translate(430, 10); pc.rotate(.18); pc.fillStyle = '#ffe14a'; pc.fillRect(-56, -26, 112, 52); pc.strokeStyle = '#000'; pc.lineWidth = 6; pc.strokeRect(-56, -26, 112, 52); pc.fillStyle = '#000'; pc.font = '900 34px system-ui, sans-serif'; pc.textAlign = 'center'; pc.textBaseline = 'middle'; pc.fillText('NEW', 0, 2); pc.restore(); }
+    if (!E.seen.includes(shownToy.id) && !E.seenEver.has(shownToy.id)) elfSpr(pc, 'newTag', 380, -30);
     const r = Math.max(shownToy.w, shownToy.h), l = r > 11 ? 11 / r : r < 8 ? 8 / r : 1, cs = 30 * l;
-    if (ui.tint >= 0 && shownToy === toy) ui.tint = Math.max(0, 1 - (now - ui.clr) / 333);
-    elfToyCells(pc, shownToy, 256, 289, cs, 1, shownToy === toy && E.complete ? Math.max(.35, ui.tint) : 0, shownToy === toy ? E.cross : null, now);
+    // 3★ 以上：預覽後面的光（A 慢轉、4★ 起再一層反轉；5★ 粉紅＋整張卡的 request_over 閃一下）
+    if (!gfxLo){
+      if (st >= 3) elfSpr(pc, 'shine', 256, 289, { pv: [128, 128], s: 1.5, rot: .003 * now / 16.67, a: .3, add: true });
+      if (st >= 4) elfSpr(pc, 'shine', 256, 289, { pv: [128, 128], s: 1.2, rot: -.001874 * now / 16.67, a: .3, add: true, tint: st >= 5 ? '#ff0073' : null });
+      if (st >= 5){ const ov = Math.max(0, 2 - .02 * (now - (ui.next || ui.pop || 0)) / 16.67); elfSpr(pc, 'over', 0, 0, { s: 2, a: Math.min(1, ov + .5 + .2 * Math.sin(.05 * now / 16.67)), add: true, tint: '#ff0088' }); }
+    }
+    // 預覽：做完的那一刻閃綠，之後變暗灰（官方 tintPower 1→0、色＝(64−64p, 64+191p, 64−64p)）
+    let tc = null;
+    if (done){ const p = Math.max(0, 1 - (now - ui.clr) / 333), g = Math.floor(64 + 191 * p), s2 = Math.floor(64 - 64 * p); tc = `rgb(${s2},${g},${s2})`; }
+    elfToyCells(pc, shownToy, 256, 289, cs, 1, tc, isCur ? E.cross : null, now, 10);
+    elfSpr(pc, 'stars' + st, 256, 109, { pv: [256, 28], s: .85 });
     if (shownToy.data.some(d => d[2] === null)){
-      const p = E.cross.length && shownToy === toy ? 1 + .1 * Math.abs(Math.sin(now * .006)) : 1;
-      pc.save(); pc.translate(256, 470); pc.scale(p, p); pc.fillStyle = E.cross.length && shownToy === toy ? '#da00ae' : 'rgba(0,0,0,.55)'; pc.fillRect(-170, -22, 340, 44);
-      pc.fillStyle = '#fff'; pc.font = '800 24px system-ui, sans-serif'; pc.textAlign = 'center'; pc.textBaseline = 'middle'; pc.fillText('✕  KEEP THESE EMPTY', 0, 1); pc.restore(); }
-    if (E.complete && shownToy === toy){ const ck = elfEase((now - ui.clr) / 200, 2.2); pc.save(); pc.translate(256, 289); pc.scale(ck, ck);
-      pc.strokeStyle = '#000'; pc.lineWidth = 70; pc.lineCap = 'square'; pc.beginPath(); pc.moveTo(-95, 0); pc.lineTo(-25, 70); pc.lineTo(110, -80); pc.stroke();
-      pc.strokeStyle = '#44e35a'; pc.lineWidth = 44; pc.stroke(); pc.restore(); }
+      const bad = isCur && E.cross.length, ps = Math.abs(Math.sin(.1 * now / 16.67));
+      if (bad) elfSpr(pc, 'cwBg', 256, 480, { pv: [156, 20], s: 1.2 + .1 * ps, tint: '#da00ae' });
+      elfSpr(pc, 'cwFg', 256, 480, { pv: [156, 20], s: bad ? 1.2 + .2 * ps : 1.2 });
+    }
+    if (done){ const ck = elfEase((now - ui.clr) / 200, 2.2); elfSpr(pc, 'checkmark', 256, 289, { pv: [161, 141], s: ck }); }
     pc.restore();
-    // 4★ 以上一直冒星星
-    if (st >= 4 && opOn() && !['minimal', 'low'].includes(opGfx()) && Math.random() < .25 * opP()){ try { const p = { x: x0 + 256 * u, y: y0 + 289 * u }; const sr = document.getElementById('stage').getBoundingClientRect();
+    if (st >= 4 && opOn() && !gfxLo && Math.random() < .25 * opP()){ try { const p = { x: x0 + 256 * u, y: y0 + 289 * u }; const sr = document.getElementById('stage').getBoundingClientRect();
       const U = opU(); opBurst('F', { texture: 'star', tint: st >= 5 ? [0xff0051, 0xfff477] : [0xff8800, 0xffff44], lifetime: [.2, 1], alpha: { from: 1, to: 0 }, alphamultiplier: { from: 0, to: 3 }, speed: { from: [0, 20], to: [0, 20] }, direction: [0, 360], blendmode: ADD, scale: [U.scale(.1), U.scale(.5)] }, { x: p.x - sr.left, y: p.y - sr.top, amount: 1, shape: 'rectangle', width: 300 * u, height: 300 * u }); } catch(e){} }
   }
   pc.restore();
@@ -15833,26 +15892,31 @@ function drawElf(){
   const A = ui.anim;
   if (A){
     const d = now - A.t;
-    if (d > 1300){ ui.anim = null; ui.bag = now; ui.cnt = now; E.shown = E.built; }
+    if (d > 1300){ ui.anim = null; ui.bag = now; ui.cnt = now; E.shown = E.built;
+      ui.sway = [0, 1].map(() => ({ p: (.3 + .4 * Math.random()) * (Math.random() > .5 ? 1 : -1), s: .05 + .08 * Math.random() })); if (ui.sway[0].p > 0) ui.sway[1].p = Math.abs(ui.sway[1].p);
+      try { if (opOn() && !gfxLo){ const sr = document.getElementById('stage').getBoundingClientRect(), U = opU();
+        opBurst('F', { texture: 'flake', tint: 0xffffff, lifetime: [.2, 1], alpha: { from: [.7, 1], to: 0 }, speed: { from: [U.Ss(50), U.Ss(300)], to: [0, U.Ss(50)] }, direction: [0, 360], blendmode: ADD, scale: [U.scale(.4), U.scale(1)], anglespeed: { from: [-720, 720], to: [-360, 360] } },
+          { x: x0 + BAG[0] * u - sr.left, y: y0 + (BAG[1] - 40 * BAG[2]) * u - sr.top, amount: U.freq(10), shape: 'point' }); } } catch(e){} }
     else {
       if (E.shown == null) E.shown = E.built - 1;
       const p0x = bx + (A.x + A.toy.w / 2) * cpx, p0y = by + (A.y + A.toy.h / 2 - (H - VISIBLE)) * cpx;
-      const p1x = x0 + 256 * u, p1y0 = y0 + (640 - 160) * u, p1y1 = y0 + 600 * u;
+      const p1x = x0 + BAG[0] * u, p1y0 = y0 + (BAG[1] - 160 * BAG[2]) * u, p1y1 = y0 + (BAG[1] - 40 * BAG[2]) * u;
       const tx = Math.min(1, d / 1000), ex = 1 - Math.pow(1 - tx, 3) - .6 * Math.sin(Math.PI * tx) * (1 - tx);
       const px = p0x + (p1x - p0x) * ex, ey = 1 - Math.pow(1 - tx, 2.4), py = d < 1000 ? p0y + (p1y0 - p0y) * ey - Math.sin(Math.PI * tx) * 2 * cpx : p1y0 + (p1y1 - p1y0) * Math.min(1, (d - 1000) / 300);
-      let s = d < 300 ? 1 + .7 * (d / 300) : d < 1000 ? 1.7 - .7 * Math.min(1, (d - 300) / 700) : 1 - Math.min(1, (d - 1000) / 300);
+      const s = d < 300 ? 1 + .7 * (d / 300) : d < 1000 ? 1.7 - .7 * Math.min(1, (d - 300) / 700) : 1 - Math.min(1, (d - 1000) / 300);
       const rot = (A.rot ??= (Math.random() * .6 - .3)) * (d < 300 ? d / 300 : d < 1000 ? 1 - (d - 300) / 700 : 0);
       pc.save(); pc.setTransform(dpr, 0, 0, dpr, 0, 0); pc.translate(px, py); pc.rotate(rot); pc.scale(s, s);
-      elfToyCells(pc, A.solid || (A.solid = { ...A.toy, data: A.toy.data.filter(d => d[2] !== null) }), 0, 0, cpx, 1, 0, null, now); pc.restore();   // 飛出去的只有方塊，✕ 不畫
+      elfToyCells(pc, A.solid || (A.solid = { ...A.toy, data: A.toy.data.filter(d => d[2] !== null) }), 0, 0, cpx, 1, null, null, now); pc.restore();   // 飛出去的只有方塊，✕ 不畫
     }
   }
 }
+
 /* --- TOY COLLECTION（官方 toylist：照星數分組，沒做過的是問號） --- */
 function elfToyThumb(t, size){
   const c = document.createElement('canvas'); c.width = c.height = size * 2; const x = c.getContext('2d'); x.scale(2, 2);
   const r = Math.max(t.w, t.h), cs = Math.floor(size * .84 / Math.max(6, r));
   const tt = { ...t, data: t.data.filter(d => d[2] !== null) };
-  elfToyCells(x, tt, size / 2, size / 2, cs, 1, 0, null, 0); c.style.width = c.style.height = size + 'px'; return c;
+  elfToyCells(x, tt, size / 2, size / 2, cs, 1, null, null, 0); c.style.width = c.style.height = size + 'px'; return c;
 }
 function elfCollection(){
   const seen = new Set(elfSeenAll());
@@ -16980,7 +17044,7 @@ const HAND_IDS = ['das', 'arr', 'dcd', 'sdf', 'sdfInf', 'irs', 'hNoAcc', 'hCance
   'oCtrlSens', 'oVibe', 'oStereo', 'oBounce', 'oShake', 'oGridVis', 'oBoardVis', 'oShadowVis', 'oZoom', 'oSideBySide', 'oCaching', 'oWebgl', 'oParticles', 'oBgVis', 'oBloom', 'oChroma', 'oFlash',
   'oPowersave', 'oAlwaysTiny', 'oNoSuperAnim', 'oEmotesAnim', 'oUseBg', 'oNtOnline', 'oNtOffline', 'oNtDm', 'oNtDmPend', 'oNtInvite', 'oNtOther',
   'ihs', 'oScrollVol', 'oMuteHidden', 'oHearOthers', 'oHearAtk', 'oHearClimb', 'oNoMusicReset', 'oNoSound',
-  'oSpinBoard', 'oKoAlert', 'oFireMeter', 'oDanger', 'oColorGhost', 'oGrayHold', 'oActText',
+  'oSpinBoard', 'oKoAlert', 'oFireMeter', 'oDanger', 'oColorGhost', 'oGrayHold', 'oActText', 'oGrinch', 'oNoSnowcaps',
   'oLowRes', 'oLessPrec', 'oNoBgAnim', 'oNoMenuBg', 'oWarnFocus', 'oWelcome', 'oGraphics', 'oFreeMods',
   'oProfanity', 'oHideChat', 'oHideIds', 'oEmotes', 'oInvChat', 'oDarkChat', 'oReplayTools', 'oNetWarn', 'oNotif', 'oNotifGame', 'oNotifLoud',
   'tlRank', 'uiDetail',                                                                  // TETRA LEAGUE 對手段位（賽制跟著段位固定）、介面細緻度
