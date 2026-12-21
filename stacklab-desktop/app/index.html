@@ -571,9 +571,13 @@ document.documentElement.classList.add('booting'); addEventListener('load', func
   #simPad button{ touch-action:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }   /* 觸控鍵：不讓瀏覽器把連點當成縮放／捲動手勢吃掉 */
   body.game #simPad button[data-sim="drop"]{ min-width:76px; }
   /* 觸控鍵配置（使用者指定）：左半邊 180 在逆轉上面、逆轉｜順轉｜HOLD；右半邊 硬降在上、← ↓ → */
-  body.game #simPad{ display:grid !important; grid-template-columns:repeat(3, minmax(0, 1fr)) minmax(8px, .5fr) repeat(3, minmax(0, 1fr));
-    grid-template-areas:"flip . . . . drop ." "ccw cw hold . left soft right"; gap:8px; align-items:stretch; padding:6px 8px; }
-  body.game #simPad button[data-sim]{ min-width:0; padding:12px 0; }
+  /* 手機太擠、容易按錯：整條加高（約畫面 25%，盤面是被寬度限制的，下面本來就空著），下排常用的鍵最大；180 橫跨逆轉＋順轉上方、硬降橫跨右邊三格；左右兩組中間留一條空隙分開 */
+  body.game #simPad{ display:grid !important; grid-template-columns:repeat(3, minmax(0, 1fr)) minmax(14px, .45fr) repeat(3, minmax(0, 1fr));
+    grid-template-rows:minmax(52px, .8fr) minmax(66px, 1fr); height:clamp(140px, 25vh, 230px);
+    grid-template-areas:"flip flip . . drop drop drop" "ccw cw hold . left soft right"; gap:10px 8px; align-items:stretch;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  body.game #simPad button[data-sim]{ min-width:0; padding:0; font-size:20px; font-weight:800; }
+  body.game #simPad button[data-sim].on{ background:rgba(255,255,255,.3) !important; border-color:rgba(255,255,255,.6) !important; }
   body.game #simPad [data-sim="flip"]{ grid-area:flip; } body.game #simPad [data-sim="ccw"]{ grid-area:ccw; } body.game #simPad [data-sim="cw"]{ grid-area:cw; }
   body.game #simPad [data-sim="hold"]{ grid-area:hold; } body.game #simPad [data-sim="drop"]{ grid-area:drop; } body.game #simPad [data-sim="left"]{ grid-area:left; }
   body.game #simPad [data-sim="soft"]{ grid-area:soft; } body.game #simPad [data-sim="right"]{ grid-area:right; }
@@ -17166,11 +17170,26 @@ document.querySelectorAll('[data-sim]').forEach(b => {
     else if (a === 'flip') held.flip = false;
     else if (a === 'hold') held.hold = false;
   };
-  b.addEventListener('pointerdown', press);
-  b.addEventListener('pointerup', release);
-  b.addEventListener('pointercancel', release);
-  b.addEventListener('pointerleave', release);
+  const down = ev => { b.classList.add('on'); press(ev); }, up = ev => { b.classList.remove('on'); release(ev); };
+  b._press = down; b._release = up;
+  b.addEventListener('pointerdown', down);
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', up);
+  b.addEventListener('pointerleave', up);
 });
+// 手指落在鍵和鍵中間的空隙：交給最近的那顆（最多 28px 內），不會整個沒反應
+{ const pad = document.getElementById('simPad');
+  if (pad) pad.addEventListener('pointerdown', ev => {
+    if (ev.target !== pad) return;
+    let best = null, bd = 28;
+    for (const b of pad.querySelectorAll('button[data-sim]')){ if (!b.getClientRects().length) continue; const r = b.getBoundingClientRect();
+      const dx = Math.max(r.left - ev.clientX, 0, ev.clientX - r.right), dy = Math.max(r.top - ev.clientY, 0, ev.clientY - r.bottom), d = Math.hypot(dx, dy); if (d < bd){ bd = d; best = b; } }
+    if (!best) return;
+    best._press(ev);
+    const end = e => { if (e.pointerId !== ev.pointerId) return; best._release(e); pad.removeEventListener('pointerup', end); pad.removeEventListener('pointercancel', end); };
+    try { pad.setPointerCapture(ev.pointerId); } catch(e){}
+    pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+  }); }
 /* --- 皮膚設定 --- */
 // 猜格子大小與間距：多數 sheet 是單列，格邊長 = 圖高，間距 0~8 之間能整除圖寬的那個
 // TETR.IO 皮膚格式（TETR.IO PLUS source/importers/skin/converters/util/skin-splicer.js）：
