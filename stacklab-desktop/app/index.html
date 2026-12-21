@@ -5354,12 +5354,13 @@ const ZC_SHA = '90a2a9028367529310112a8e0b165e9172e94ab7';
 const ZC_BASES = [`https://cdn.jsdelivr.net/gh/MrZ626/ZenithClicker@${ZC_SHA}/assets/`, `https://raw.githubusercontent.com/MrZ626/ZenithClicker/${ZC_SHA}/assets/`];
 let ZC_CDN = ZC_BASES[0];
 const ZM_LOOP = { f0:[0,114.7826], f1:[18.261,91.304], f2:[26.181,113.454], f3:[56,128], f4:[13.333,93.333], f5:[51.692,155.077],
-  f6:[29.538,103.384], f7:[128,192], f8:[38.4,134.4], f9:[36,144], f10:[140,250.40002], tera:[76,140], terar:[68.435,156.435] };
+  f6:[29.538,103.384], f7:[128,192], f8:[38.4,134.4], f9:[36,144], f10:[140,250.40002], tera:[76,140], terar:[68.435,156.435],
+  xsd:[16.553,389.391] };   // WORKSHOP CRAFTING：官方 cross-strike-dispatch（Dr Ocelot）loopStart／loopEnd
 const ZM_TITLE = { f0:'Watchful Eye', f1:'Divine Registration', f2:'Zenith Hotel', f3:'Empty Prayers', f4:'Crowd Control', f5:'Phantom Memories',
   f6:'Echo', f7:'Cryptic Chemistry', f8:'Chrono Flux', f9:'Broken Record', f10:'Divine Confirmation',
   f0r:'Awaiting Judgement', f1r:'Desecrated Ruins', f2r:'The Age of Vanity', f3r:'A Rigged Game', f4r:'Spectacles of Violence',
   f5r:'The Past Repeats', f6r:'Damning Evidence', f7r:'Cryptic Heresy', f8r:'Futile Ambition', f9r:'Mere Sacrifices', f10r:'False God',
-  f1ex:'Infernal Registration', tera:'Schnellfeuer BULLET', terar:'Kugelhagel OVERDRIVE' };
+  f1ex:'Infernal Registration', tera:'Schnellfeuer BULLET', terar:'Kugelhagel OVERDRIVE', xsd:'Cross-Strike Dispatch' };
 var ZM = { key: null, layers: [], bad: new Set(), stems: [], cur: null, gen: 0, out: null, loading: false, blocked: false };
 const zmUrl = (f, b = 0) => ZC_BASES[b] + 'music/' + f + '.ogg';
 // ── QP 音樂：Web Audio 版。舊版每個聲部一個 <audio>，手機上各自緩衝、各自開始 → 聲部錯開，聽起來像好幾首疊在一起。
@@ -5367,7 +5368,7 @@ const zmUrl = (f, b = 0) => ZC_BASES[b] + 'music/' + f + '.ogg';
 // 大廳換 mod（聲部音量變）→ 背景重混一條新的，在同一個播放位置交叉淡入。記憶體 ≈ 一條混音（約 30MB）＋解碼中的一個聲部。
 const ZM_SR = 32000, ZMC = new Map();
 // F10 用官方曲（Dr Ocelot：Divine Confirmation／False God）：ZC 的 F10 是 petrtech 的同人曲。music/f10.mp3、f10-rev.mp3 只留 0–252 秒（前奏＋一次循環，循環 140→250.4 秒），音量壓到跟其他樓層一致
-const ZM_OWN = { 'f10':'mp3', 'f10-rev':'mp3', 'f10-rev-up':'mp3', 'f10-rev-dn':'mp3', 'f10-up5':'mp3', 'f10-rev-dn9':'mp3', 'f10-rev-dn11':'mp3' };                   // F10 官方曲只放在自己網站的 music/（ZC 沒有）
+const ZM_OWN = { 'cross-strike-dispatch':'ogg', 'f10':'mp3', 'f10-rev':'mp3', 'f10-rev-up':'mp3', 'f10-rev-dn':'mp3', 'f10-up5':'mp3', 'f10-rev-dn9':'mp3', 'f10-rev-dn11':'mp3' };                   // F10 官方曲只放在自己網站的 music/（ZC 沒有）
 // 使用者 repo 的 music/ 直接放官方完整版（實際檔名是括號版，放第一個）（360 秒、原始音量），沒改名：f10.mp3 找不到就試這些原檔名；完整版在解碼後裁到 252 秒、音量 ×0.31（-10dB，跟其他樓層一致）
 const ZM_FULL = {
   'f10': ['Divine Confirmation - Zenith Tower (TETR.IO Quick Play 2 Soundtrack) - Dr Ocelot', 'Divine Confirmation - Zenith Tower TETR.IO Quick Play 2 Soundtrack - Dr Ocelot',
@@ -5393,7 +5394,7 @@ async function zmDecode(file){
   const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const ctx = OC ? new OC(2, 1, ZM_SR) : audioCtx();
   const buf = await new Promise((ok, no) => { const p = ctx.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); });
-  if (ZM_OWN[file] && buf.duration > 300){                                     // 官方完整版：只留前奏＋一次循環、音量壓到跟裁好的版本一樣
+  if (ZM_OWN[file] && /^f10/.test(file) && buf.duration > 300){                                     // 官方完整版：只留前奏＋一次循環、音量壓到跟裁好的版本一樣
     const len = Math.min(buf.length, Math.round(252.03 * buf.sampleRate)), out = ctx.createBuffer(buf.numberOfChannels, len, buf.sampleRate);
     for (let c = 0; c < buf.numberOfChannels; c++){ const a = buf.getChannelData(c), o = out.getChannelData(c); for (let i = 0; i < len; i++) o[i] = a[i] * 0.31; }
     return out;
@@ -5569,21 +5570,23 @@ const qpRevMusic = () => [...(climb && climb.kind === 'qp' ? climb.mods : picked
 const qpHas = id => (climb && climb.kind === 'qp' ? climb.mods : pickedMods).has(id);
 // 本站：FLIPSIDE 音樂升 1 個半音、ABYSS 降 1 個半音（music/ 裡的 *-up／*-dn 檔，速度不變；沒上傳就用原調）
 const zmBase = k => String(k || '').replace(/c$/, '').replace(/-(up|dn)\d*$/, '');   // CHALLENGE 的 F1 key 尾巴多一個 c（f1c／f1-upc）：也要對到 f1 的開頭段＋循環點   // FLIPSIDE／ABYSS 轉調版的 key 帶 -up／-dn：開頭／結尾／循環點照原曲（轉調檔時間軸對齊原曲，0ms 偏移）
-const ZM_TONED = new Set(['f0-rev', 'f0-expert', 'f1', 'f1ex', 'f1rev', 'f2-rev', 'f3-rev', 'f4-rev', 'f5-rev', 'f6-rev', 'f7-rev', 'f8-rev', 'f9-rev', 'f10-rev', 'tera-rev']);
+const ZM_TONED = new Set(['f0-festive', 'f0-festive-rev', 'f0-rev', 'f0-expert', 'f1', 'f1ex', 'f1rev', 'f2-rev', 'f3-rev', 'f4-rev', 'f5-rev', 'f6-rev', 'f7-rev', 'f8-rev', 'f9-rev', 'f10-rev', 'tera-rev']);
 const RQ_MUSIC = true;    // REQUIEM：比 DEATH 再降一個全音（F7–F10 高八度加重、低音 −4dB）
 const zmTone = () => qpHas('abyss') && !qpHas('ab_death') ? '-dn' : qpHas('flipside') && !qpHas('fs_death') ? '-up' : '';   // REQUIEM（DEATH 的 FLIPSIDE）音樂照 DEATH，不升調
 const zmT = f => { const t = zmTone(); return t && ZM_TONED.has(f) ? f + t : f; };
 // 大廳：f0 多聲部；Expert 加 expert 聲部、No Hold 鋼琴小聲、逆位只剩 rev 聲部
 function zmLobby(){
-  const rev = qpRevMusic(), ex = qpHas('expert') || qpHas('tyrant');
+  const rev = qpRevMusic(), ex = qpHas('expert') || qpHas('tyrant'), fest = qpHas('elf');
   const piano = rev ? 0 : qpHas('nohold') ? .26 : 1, base = rev ? 0 : 1;
   zmPlay('f0' + zmTone(), [
     { file:'f0-piano', vol:piano }, { file:'f0-arp', vol:base }, { file:'f0-bass', vol:base }, { file:'f0-guitar', vol:base },
     { file:'f0-pad', vol:base }, { file:'f0-staccato', vol:base }, { file:zmT('f0-expert'), vol:ex ? 1 : 0 }, { file:zmT('f0-rev'), vol:rev ? .7 : 0 },
+    { file:zmT('f0-festive'), vol:fest && !rev ? 1 : 0 }, { file:zmT('f0-festive-rev'), vol:fest && rev ? .7 : 0 },   // 官方 zenith.rcd：isFestive（選了 THE CRAFTSMAN）疊 floor1-festive；逆位改疊 floor1-festive-rev
   ], 'f0', rev ? ZM_TITLE.f0r : ZM_TITLE.f0);
 }
 // 樓層：F1 是同一首疊 f1ex／f1rev；其他樓逆位換 -rev 版
 function zmFloor(n){
+  if (climb && climb.elf && ELF_MUS.ok){ zmPlay('xsd', [{ file:'cross-strike-dispatch', vol:1 }], 'xsd', ZM_TITLE.xsd); return; }   // 官方：WORKSHOP CRAFTING 整局都放 cross-strike-dispatch
   const n0 = n;
   if ((LOCAL_P || NET.p) && climb && climb.race && climb.race.cmp){ const b = climb.race.bots[0]; if (b) n = Math.max(n, floorOf(b.v || 0).n); }   // RIVALS（QP）：音樂跟兩人裡比較高的那層
   n = zFl(n);                                                            // THE OBSERVATORY 沒有自己的曲 → 延續 F9；頂樓放官方 F10 曲
@@ -15701,7 +15704,10 @@ const elfOn = () => !!(climb && climb.kind === 'qp' && !climb.custom && climb.mo
 const elfSeenAll = () => { try { const a = JSON.parse(localStorage.getItem('bp:elfSeen') || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } };
 function elfSeenAdd(id){ const s = elfSeenAll(); if (s.includes(id)) return; s.push(id); try { localStorage.setItem('bp:elfSeen', JSON.stringify(s)); } catch(e){} }
 const elfCell = v => (v > 20 && v < 28) ? v - 20 : v;
-function elfInit(){ climb.elf = { toy:null, deck:0, complete:false, built:0, seen:[], cross:[], wait:[], log:[], ui:{ t0: performance.now(), pop: 0, next: 0, clr: 0, tint: -1, anim: null, bag: 0, cnt: 0, sway: [] } }; }
+const ELF_MUS = { ok: null };   // music/cross-strike-dispatch.ogg（官方 mp3 轉檔、+2.4 dB 對齊其他樓層的響度）有沒有上傳（沒有就照一般樓層音樂）
+function elfInit(){
+  if (ELF_MUS.ok == null){ ELF_MUS.ok = false; fetch('music/cross-strike-dispatch.ogg', { method: 'HEAD' }).then(r => { ELF_MUS.ok = r.ok; if (r.ok && climb && climb.elf) zmFloor(floorOf(climb.alt).n); }).catch(() => {}); }
+  else if (ELF_MUS.ok) setTimeout(() => { if (climb && climb.elf) zmFloor(floorOf(climb.alt).n); }, 0); climb.elf = { toy:null, deck:0, complete:false, built:0, seen:[], cross:[], wait:[], log:[], ui:{ t0: performance.now(), pop: 0, next: 0, clr: 0, tint: -1, anim: null, bag: 0, cnt: 0, sway: [] } }; }
 // 官方 ElfFindToyMatch：由上往下、由左往右找；✕ 格不空的話記下最少的那組（畫面上 ✕ 會閃）
 function elfMatch(g, toy){
   const E = climb.elf; E.cross = [];
