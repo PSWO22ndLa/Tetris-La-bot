@@ -5858,6 +5858,13 @@ function kickName(){
   return v === 'srsplus' ? 'SRS+' : v.toUpperCase();
 }
 const kickSet = () => KSETS[kickName()] || KSETS['SRS+'];
+// 官方出生點（Next()）：y＝ceil(B − 2.04)＝可視區頂端往上 2 列，再減方塊定義的 dy（一般 1、I5 是 2）
+//   → 方塊最下面一格在可視區上方第 2 列，緊貼頂端的那一列是空的
+const spawnYOf = t => Math.max(0, H - VISIBLE - 2 - (t === 'I5' ? 2 : 1));
+function spawnPosOf(t){ const sh = SHAPES[t];
+  const a = { type: t, rot: spawnRotOf(t), x: (W === 10 && PIECE_ORDER.includes(t)) ? (t === 'O' ? 4 : 3) : Math.floor((W - (sh.s || (t === 'I' ? 4 : t === 'O' ? 2 : 3))) / 2), y: spawnYOf(t) };
+  if (climb && climb.tc){ const cs = sh[a.rot & 3]; a.x = (t === 'I' ? 3 : 4) - Math.min(...cs.map(c => c[0])); a.y = (H - VISIBLE) - Math.min(...cs.map(c => c[1])); }   // TRUE CLASSIC 自己的出生點
+  return a; }
 const spawnRotOf = t => { const ks = kickSet(); return (ks.spawn && ks.spawn[t]) || 0; };
 // ── PENTR.IO（18 種單面五格）／A FOOL'S ERRAND（60 種單面六格）：執行時列舉多格方塊，存進 SHAPES
 // 顏色借用 7 種方塊色輪流（⚠️ 實機配色未確認），音效也借對應字母
@@ -7262,27 +7269,46 @@ function drawGo(){
   drawShoutFx('GO!', age, !!climb.goStride);
 }
 // 快頂到時（照實機截圖）：外框變橘紅（皮膚版在 atlasDraw 染色），下一顆的出生位置畫紅色叉叉；盤面本身不染色
-// 判斷：疊塊最高點（加上待進垃圾）進入可視區最上面 4 行
+// 官方 GetPendingGarbageCount(true)：只算已經可以進場（實心紅）的垃圾，飛行中／caution／danger 的都不算；上限＝一次能進場的行數
+function readyPending(){
+  if (!climb || !climb.pending.length) return 0;
+  const d = climbGarbPhase().all, now = performance.now(); let n = 0;
+  for (const g of climb.pending) if (now - g.t >= d) n += g.lines;
+  return Math.min(isExpert() ? Infinity : hasMod('damnation') ? 2 : 8, n);
+}
+// 官方 PieceMayLockHere：這顆照落點鎖下去之後，下一顆（盤面先被垃圾推高 readyPending 行）還有沒有位置出生；有 lock out 的模式再加上「整顆在可視區上面」
+function mayLockHere(){
+  const gh = active && ghostOf(active); if (!gh) return true;
+  const g = grid(), cs = cellsOf(gh), top0 = H - VISIBLE;
+  if (lockoutOn() && cs.every(([, y]) => y < top0)) return false;
+  const nt = queue && queue[0]; if (!nt || !SHAPES[nt]) return true;
+  const sp = spawnPosOf(nt), up = readyPending();
+  return !cellsOf(sp).some(([x, y0]) => { const y = y0 + up; return y >= H || (y >= 0 && g[y * W + x]) || cs.some(([a, b]) => a === x && b === y); });
+}
+// 判斷：疊塊最高點（加上可以進場的垃圾）進入可視區最上面 3 行
 function isDanger(){
   if (!opt('oDanger')) return false;
   if (!(mode === 'sim' && climb && !climb.over)) return false;
   const g = grid(), top0 = H - VISIBLE;
   let hi = H; for (let i = 0; i < g.length; i++) if (g[i]){ hi = (i / W) | 0; break; }
   const k = VISIBLE >= 16 ? 3 : Math.max(1, Math.round(VISIBLE / 5));   // 官方 WarningSiren：最高行 − min(垃圾上限, 待進垃圾) ≤ B+2（可視區最上面 3 行）才進入危險
-  return hi - Math.min(8, climbPending()) <= top0 + k - 1;
+  return hi - readyPending() <= top0 + k - 1;
 }
 // 官方 WarningSiren：危險時每 max(50, 100 − 15·(B+2−i)) 幀響一次 warning；待進垃圾會把你推出可視區（i ≤ B−1）→ damage_alert 一次（垃圾危險圖示）
 function sirenTick(dt){
   if (!climb || climb.over || !opt('oDanger')) return;
   const g = grid(), top0 = H - VISIBLE; let hi = H; for (let i = 0; i < g.length; i++) if (g[i]){ hi = (i / W) | 0; break; }
-  const p = climbPending(), i = hi - Math.min(8, p), S = climb.siren || (climb.siren = { it: 0, alert: false });
+  const p = readyPending(), i = Math.max(0, hi - p), S = climb.siren || (climb.siren = { it: 0, alert: false });
   if ((i > top0 - 1 || !p) && S.alert) S.alert = false;
   if (i > top0 + 2){ S.it = 0; S.panic = false; return; }
   S.panic = true;
   if (!S.alert && i <= top0 - 1 && p){ S.alert = true; S.alertT = performance.now(); sfxEv('alert', 'damage_alert'); }
-  if (active){ const gh = ghostOf(active), lo = gh && cellsOf(gh).every(([, y]) => y < top0);   // 官方 HyperTopoutWarning：這顆放下去會 lock out → hyperalert 一次
-    if (lo && !S.hyperW){ S.hyperW = true; sfxEv('hyperw', 'hyperalert'); } else if (!lo) S.hyperW = false;
-    if (lo){ const b = opBoardRect(); if (b) elPlay('danger_smoke', { x: b.x, y: b.y, w: b.c * b.w, h: b.c * b.h }); } }   // 官方：放不下時每幀從盤面四角噴煙
+  // 官方 HyperTopoutWarning：放下去之後下一顆會沒位置出生 → hyperalert 一次，盤面四角噴煙；每 1/60 秒判斷一次（之前每個畫面更新都噴，120Hz 的手機是兩倍）
+  S.hy = Math.min(2, (S.hy || 0) + dt / (1000 / 60));
+  if (active && S.hy >= 1){ S.hy--;
+    if (!mayLockHere()){ if (!S.hyperW){ S.hyperW = true; sfxEv('hyperw', 'hyperalert'); }
+      const b = opBoardRect(); if (b) elPlay('danger_smoke', { x: b.x, y: b.y, w: b.c * b.w, h: b.c * b.h }); }
+    else S.hyperW = false; }
   S.it += dt / (1000 / 60); const iv = Math.max(50, 100 - 15 * (top0 + 2 - i));
   if (S.it >= iv){ S.it -= iv; sfxEv('warning', 'warning'); dangerFlair(); bgSplash({ direction: 0, amt: top0 + 6 - i }, true); }
 }
@@ -7295,7 +7321,7 @@ function dangerFlair(){ if (opt('oDanger') !== false) opBoardFxC('danger_flair')
 function drawSirenEls(){
   const S = climb && climb.siren; if (!S || !S.panic || climb.over || !opt('oDanger')) return;
   const top = (H - VISIBLE) * cell, k = cell / 92, u = cell / 30, B = genTex('gBoard');
-  const noLock = climb.kind === 'league' || (climb.kind === 'practice' && ['40l', 'blitz'].includes(climb.sub)) || (climb.custom && climb.custom.nolockout);
+  const noLock = !(climb.custom && climb.custom.nolockout === false);   // 官方 QP／TL／40L／BLITZ 都是 nolockout，沒有這條紅色光帶
   ctx.save();
   if (!noLock){ ctx.globalAlpha = .5 + .25 * Math.random();
     if (B) nine(ctx, B, 98, 2, 9, 73, 0, 11, 0, 0, 0, top, W * cell, 300 * k, k);
@@ -7308,7 +7334,7 @@ function drawSirenEls(){
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 ${sz * .5}px ${CANVAS_FONT}`; ctx.fillText('!', 0, cy + sz * .08); } }
   const nt = holdType || nextList()[0], canHold = !holdUsed && !hasMod('nohold') && !hasMod('ascetic') && !(climb.custom && !climb.custom.holdq);
   if (active && canHold && nt && SHAPES[nt]){
-    const sp = { type: nt, rot: spawnRotOf(nt), x: (W === 10 && PIECE_ORDER.includes(nt)) ? (nt === 'O' ? 4 : 3) : Math.floor((W - (SHAPES[nt].s || (nt === 'I' ? 4 : nt === 'O' ? 2 : 3))) / 2), y: Math.max(0, H - VISIBLE - 2) };
+    const sp = spawnPosOf(nt);
     const g = grid(), blocked = cellsOf(sp).some(([x, y]) => y >= 0 && g[y * W + x]);                  // 不看手上這顆（它會被換走）
     if (blocked){ ctx.globalAlpha = .7 + .3 * Math.sin(performance.now() / 1000 * 60 / 3);
       const hx = (typeof genL === 'function' ? -genL() : 0) - 23 * u, hy = top + 45 * u;
@@ -7342,7 +7368,7 @@ function drawDanger(){
   if (!boardSkinOn()){ ctx.strokeStyle = '#ff4a1c'; ctx.lineWidth = Math.max(3, cell * .16); ctx.strokeRect(0, top0 * cell, W * cell, VISIBLE * cell); }
   const nt = nextList()[0];
   if (nt && SHAPES[nt]){
-    const sp = { type: nt, rot: 0, x: (W === 10 && PIECE_ORDER.includes(nt)) ? (nt === 'O' ? 4 : 3) : Math.floor((W - (SHAPES[nt].s || 3)) / 2), y: Math.max(0, H - VISIBLE - 2) };
+    const sp = spawnPosOf(nt);
     ctx.lineWidth = Math.max(2, cell * .13); ctx.lineCap = 'round'; ctx.strokeStyle = '#ff3b30';
     ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowOffsetY = 1;
     for (const [x, y] of cellsOf(sp)){
@@ -10278,7 +10304,7 @@ function drawFrame(){
   if (mode === 'sim'){
     const nextT = active ? null : (queue[0] || null);
     if (nextT){
-      const a = { type:nextT, rot:0, x:3, y: Math.max(0, H - VISIBLE - 2) };
+      const a = spawnPosOf(nextT);
       if (!fits(a)){                       // 放不下 → 標出被擋住的格子
         const g = grid();
         for (const [x,y] of cellsOf(a))
@@ -11268,7 +11294,7 @@ function reqNext(){
 }
 function spawn(type, fromHold){
   syncVisible();
-  const a = { type, rot:spawnRotOf(type), x: (W === 10 && PIECE_ORDER.includes(type)) ? (type === 'O' ? 4 : 3) : Math.floor((W - (SHAPES[type].s || (type === 'I' ? 4 : type === 'O' ? 2 : 3))) / 2), y: Math.max(0, H - VISIBLE - 2) };
+  const a = { type, rot:spawnRotOf(type), x: (W === 10 && PIECE_ORDER.includes(type)) ? (type === 'O' ? 4 : 3) : Math.floor((W - (SHAPES[type].s || (type === 'I' ? 4 : type === 'O' ? 2 : 3))) / 2), y: spawnYOf(type) };
   // Clutch Clear，照官方 ConsiderBlockout（tetrio.js）：
   //   出生位置合法 → clutchCount 歸零。
   //   被擋住、而且「上一次鎖定有消行」（lastwasclear，換 HOLD 不會清掉）、clutch 沒關 → 一格一格往上推到合法為止，clutchCount++；
@@ -11601,8 +11627,8 @@ function lockPiece(){
     if (at === 'off') lines.length = 0;
     else if (at === 'some'){ const keep = lines.filter(L => !['pc', 'clutch', 'level', 'left'].includes(L.k)); lines.length = 0; lines.push(...keep); } }   // 官方 SOME：只藏 ALL CLEAR／CLUTCH／LEVEL／PLAYERS LEFT
   if (lines.length) clearMsg = { lines, t: performance.now(), keep: !!(climb && isAllSpin()) };
-  if (TC() && !climb.over) tcScore(r.cleared);
   else if (!(climb && isAllSpin() && clearMsg && clearMsg.keep)) clearMsg = null;
+  if (TC() && !climb.over) tcScore(r.cleared);                              // 要放在上面那組 if／else 之後，不然每次消行的文字都會被清掉
   say(lastClear || 'Placed');
 
   if (rec && rec.mode === 'step') recCapture(true);   // 鎖定與消行結果一定收
@@ -21027,7 +21053,7 @@ function drillInit(){
   else D.n = o.opt === 'inf' ? Infinity : D.kind === 'rot' ? 50 : +o.opt || 40;
 }
 // ── 目標落點
-function drillSpawnState(p){ return { type: p, rot: 0, x: (W === 10 && PIECE_ORDER.includes(p)) ? (p === 'O' ? 4 : 3) : 3, y: Math.max(0, H - VISIBLE - 2) }; }
+function drillSpawnState(p){ return { type: p, rot: 0, x: (W === 10 && PIECE_ORDER.includes(p)) ? (p === 'O' ? 4 : 3) : 3, y: spawnYOf(p) }; }
 const ROT_KEY = { 1: 'cw', 3: 'ccw', 2: 'flip' }, ROT_NAME = { 1: 'CW', 3: 'CCW', 2: '180', 0: 'NO ROTATION' };
 function drillRotTargets(p){                                     // 每個落點（貼底的格子組）→ 只按一下哪些旋轉鍵能到（0＝不用轉）
   const st = drillSpawnState(p), out = new Map(), g0 = grid().slice(); grid().fill(0);
@@ -21470,7 +21496,7 @@ function tutFinTargets(p){
   if (TUT_FIN[p]) return TUT_FIN[p];
   const save = { active, lastWasRotation, lastKick, lockTimer, lockResets, rotResets, q: sfxQuiet, inp: climb ? climb.inputs : 0, pt: pTrack ? { ...pTrack } : pTrack }, g0 = grid().slice(); grid().fill(0);   // rotate() 會算按鍵數，模擬完要還原
   const D = window.draw; window.draw = () => {}; sfxQuiet = true;
-  const st = { type:p, rot:0, x: (W === 10 && PIECE_ORDER.includes(p)) ? (p === 'O' ? 4 : 3) : 3, y: Math.max(0, H - VISIBLE - 2) };
+  const st = { type:p, rot:0, x: (W === 10 && PIECE_ORDER.includes(p)) ? (p === 'O' ? 4 : 3) : 3, y: spawnYOf(p) };
   const key = s => `${s.x},${s.y},${s.rot}`, seen = new Map([[key(st), 0]]), q = [st], out = new Map();
   try {
     while (q.length){
@@ -21585,7 +21611,7 @@ function tutOutOfPieces(){ if (climb.tut && !climb.tut.res) tutFail('OUT OF PIEC
 function tutFind(goal, type){
   const save = { active, lastWasRotation, lastKick, lockTimer, lockResets, rotResets, q: sfxQuiet, inputs: climb.inputs };
   const D = window.draw; window.draw = () => {}; sfxQuiet = true;
-  const st = { type, rot:0, x: type === 'O' ? 4 : 3, y: Math.max(0, H - VISIBLE - 2), lr:false, k:-1 };
+  const st = { type, rot:0, x: type === 'O' ? 4 : 3, y: spawnYOf(type), lr:false, k:-1 };
   const key = s => `${s.x},${s.y},${s.rot},${s.lr ? 1 : 0},${s.k}`;
   const seen = new Set([key(st)]), q = [st]; let best = null;
   try {
@@ -21628,7 +21654,7 @@ function tutDemoPath(type, targetCells, goal){
   const save = { active, lastWasRotation, lastKick, lockTimer, lockResets, rotResets, q: sfxQuiet, inputs: climb.inputs, pt: pTrack };
   const D = window.draw; window.draw = () => {}; sfxQuiet = true;
   const x0 = (W === 10 && PIECE_ORDER.includes(type)) ? (type === 'O' ? 4 : 3) : Math.floor((W - (SHAPES[type].s || (type === 'I' ? 4 : type === 'O' ? 2 : 3))) / 2);
-  const st = { type, rot: spawnRotOf(type), x: x0, y: Math.max(0, H - VISIBLE - 2), lr: false, k: -1, par: null, act: null };
+  const st = { type, rot: spawnRotOf(type), x: x0, y: spawnYOf(type), lr: false, k: -1, par: null, act: null };
   const key = s => `${s.x},${s.y},${s.rot},${s.lr ? 1 : 0},${s.k}`;
   const seen = new Set([key(st)]), q = [st]; let best = null, n = 0;
   const drop = s => { const g = { ...s }; while (fits({ ...g, y: g.y + 1 })) g.y++; return g; };
@@ -25974,7 +26000,7 @@ const cells = (pc, x = pc.x, y = pc.y, r = pc.r) => SHAPES[pc.type][r & 3].map((
 const fits = (p, pc, x, y, r) => cells(pc, x, y, r).every(([cx, cy]) => cx >= 0 && cx < BW && cy < BH && (cy < 0 || !p.bd[cy * BW + cx]));
 function spawn(p, type){
   if (!type){ bag(p); type = p.q.shift(); bag(p); }
-  const pc = { type, r: 0, x: 3, y: BH - VIS - 2 };
+  const pc = { type, r: 0, x: 3, y: BH - VIS - 3 };   // 官方出生列（跟 spawnYOf 一樣）
   if (!fits(p, pc, pc.x, pc.y, 0)){ pc.y--; if (!fits(p, pc, pc.x, pc.y, 0)){ p.cur = pc; return topout(p); } }
   p.cur = pc; p.grav = 0; p.lockT = 0; p.resets = 0; p.lowest = pc.y; p.lastRot = false;
   if (!fits(p, pc, pc.x, pc.y + 1, 0)) {} // 出生就著地：照常給鎖定延遲
