@@ -11998,16 +11998,16 @@ function tioBuild(js){
   const src = js.slice(a, e.index) + e[1] + '.init();';
   const cap = re => { const m = src.match(re); if (!m) cut(); return m[1]; };
   const N = {
-    typ: cap(/this\.OptionsTemplate\[e\]=t\.default;const n=([\w$]+)\(t\.default\)/),          // typeof 小工具
-    clone: cap(/static FormatOptions\(e,t,n=t\.username\)\{if\(t=([\w$]+)\(t\)/),               // 深拷貝
-    srv: cap(/IsServer:function\(t=!1\)\{return!\(t\|\|!e\.iom\.IsHeadless\(\)\)\|\|([\w$]+)\(\)/),
-    cli: cap(/OnClient:function\(t\)\{e\.iom\.IsHeadless\(\)\|\|([\w$]+)\(t\)/),
-    onsrv: cap(/OnServer:function\(t\)\{e\.iom\.IsHeadless\(\)\?t\(\):([\w$]+)\(t\)/),
-    set: cap(/void 0!==([\w$]+)&&\(t\.pro=/),                                                    // 玩家設定（只有畫面用得到）
+    typ: cap(/this\.OptionsTemplate\[\w\]=\w\.default;const \w=([\w$]+)\(\w\.default\)/),          // typeof 小工具
+    clone: cap(/static FormatOptions\(\w,\w,\w=\w\.username\)\{if\(\w=([\w$]+)\(\w\)/),               // 深拷貝
+    srv: cap(/IsServer:function\(\w=!1\)\{return!\(\w\|\|!\w\.iom\.IsHeadless\(\)\)\|\|([\w$]+)\(\)/),
+    cli: cap(/OnClient:function\(\w\)\{\w\.iom\.IsHeadless\(\)\|\|([\w$]+)\(\w\)/),
+    onsrv: cap(/OnServer:function\(\w\)\{\w\.iom\.IsHeadless\(\)\?\w\(\):([\w$]+)\(\w\)/),
+    set: cap(/void 0!==([\w$]+)&&\(\w\.pro=/),                                                    // 玩家設定（只有畫面用得到）
     eq: cap(/!([\w$]+)\.strictShallowEqual\(/),                                                  // fast-equals
-    fac: cap(/([\w$]+)=function\(e,t=\{\}\)\{const n=\{W:10,H:20/),                              // 建一局遊戲
+    fac: cap(/([\w$]+)=function\(\w,\w=\{\}\)\{const \w=\{W:10,H:20/),                              // 建一局遊戲
     rep: cap(/class ([\w$]+)\{static SLOWEST_PROVISION_SPEED/),                                   // 回放資料
-    sfx: cap(/\.sfx=new ([\w$]+)\(n\)/),                                                 // 音效（headless 也會呼叫 Play，只是馬上 return）
+    sfx: cap(/\.sfx=new ([\w$]+)\(\w\)/),                                                 // 音效（headless 也會呼叫 Play，只是馬上 return）
     con: cap(/const ([\w$]+)=\{minotypes:\["z","l","o","s","i","j","t"\]/)            // 方塊形狀等常數
   };
   // 引擎碰到的其他外部名字（畫面、聲音、網路…headless 不會真的用到）一律給一個什麼都吞的假物件；引擎寫的全域變數關在 own 裡，不會弄髒本站的 window
