@@ -5745,6 +5745,7 @@ const SFX_EVENTS = [
   // QUICK PLAY
   ['zstart', 'QP START', ['zenith_start']], ['floor', 'QP FLOOR UP', ['zenith_levelup_g']],
   ['upspeed', 'CLIMB SPEED UP', ['zenith_upspeed_e']], ['downspeed', 'CLIMB SPEED DOWN', ['zenith_downspeed_e']],
+  ['elfnext', 'WORKSHOP NEXT TOY', ['zenith_elf_toy_next_simple']], ['elfclr', 'WORKSHOP TOY BUILT', ['zenith_elf_toy_clear']], ['elfbag', 'WORKSHOP TOY IN BAG', ['zenith_elf_bag_in']],
   ['hyperw', 'PIECE WILL LOCK OUT', ['hyperalert']], ['srstart', 'SPEEDRUN START', ['zenith_speedrun_start']], ['srend', 'SPEEDRUN F10', ['zenith_speedrun_end']],
   ['cardup', 'MOD CARD FLIP', ['card_select']], ['cardrev', 'MOD CARD REVERSE', ['card_select_reverse']], ['cardslide', 'MOD CARD FOCUS', ['card_slide_1']],
   ['revimpact', 'MOD CARD REVERSE IMPACT', ['card_reverse_impact']], ['fsimpact', 'FLIPSIDE IMPACT', ['card_impact_flipside']], ['abimpact', 'ABYSS IMPACT', ['card_impact_abyss']],
@@ -5762,7 +5763,7 @@ const SFX_EVENTS = [
   ['fire', 'FIRE METER LIT', ['fire']], ['detonated', 'FORFEIT', ['detonated']],
 ];
 // 程式有用到的音效（SOUND LIST 標亮用）
-const SFX_USED = /^(levelup|rsg|rsg_go|go|countdown[1-5]|move|sidehit|rotate|spin|irs|softdrop|floor|harddrop|hold|[ijlostz]|clear(line|quad|spin|btb)|allclear|combo_\d+(_power)?|combobreak|btb_break|garbage_(in|out)_(small|medium|large)|offset|counter|damage_(alert|small|medium|large)|garbagewindup_[1-4]|garbagerise|wound|wound_repel|b2bcharge_(distance_[1-3]|danger)|thunder[1-6]|btb_[1-3]|speed_tick_[1-4]|boardlock_(clink|clear|fail)|mission(_free|_versus|_league)?|cutin_superlobby|warp|zenith_(start|start_duo|split_cleared|split_missed|levelup_\w+|upspeed_\w+|downspeed_\w+|speedrun_start|speedrun_end)|hyperalert|card_(select|select_reverse|reverse_impact|slide_[1-4]|tone_(expert|nohold|messy|gravity|volatile|doublehole|invisible|allspin)(_reverse)?)|boardappear|topout|gameover|finish|victory|mmstart|matchintro|scoreslide_(in|out)|showscore|impact|personalbest|fire|detonated|losestock|failure|rank(raise|lower)|rating(raise|lower)|level(1|10|100|500)|achievement_[1-3]|menu(click|back|confirm|hit[123]|hover)|notify|no|se_vol_blip|undo|redo)$/;
+const SFX_USED = /^(levelup|rsg|rsg_go|go|countdown[1-5]|move|sidehit|rotate|spin|irs|softdrop|floor|harddrop|hold|[ijlostz]|clear(line|quad|spin|btb)|allclear|combo_\d+(_power)?|combobreak|btb_break|garbage_(in|out)_(small|medium|large)|offset|counter|damage_(alert|small|medium|large)|garbagewindup_[1-4]|garbagerise|wound|wound_repel|b2bcharge_(distance_[1-3]|danger)|thunder[1-6]|btb_[1-3]|speed_tick_[1-4]|boardlock_(clink|clear|fail)|mission(_free|_versus|_league)?|cutin_superlobby|warp|zenith_(start|start_duo|split_cleared|split_missed|levelup_\w+|upspeed_\w+|downspeed_\w+|speedrun_start|speedrun_end|elf_\w+)|hyperalert|card_(select|select_reverse|reverse_impact|slide_[1-4]|tone_(expert|nohold|messy|gravity|volatile|doublehole|invisible|allspin|elf)(_reverse)?)|boardappear|topout|gameover|finish|victory|mmstart|matchintro|scoreslide_(in|out)|showscore|impact|personalbest|fire|detonated|losestock|failure|rank(raise|lower)|rating(raise|lower)|level(1|10|100|500)|achievement_[1-3]|menu(click|back|confirm|hit[123]|hover)|notify|no|se_vol_blip|undo|redo)$/;
 let sfxQuiet = false;                       // IRS 生成時的旋轉改播 irs，不播 rotate
 const ZENITH_SPEED_NOTES = ['c', 'csharp', 'e', 'fsharp', 'g', 'a', 'ahalfsharp', 'b'];   // ⚠️ 爬升速度每升一階往上一個音（檔案裡有這 8 個音名，順序是推的）
 const sizeTag = n => n < 3 ? 'small' : n > 5 ? 'large' : 'medium';   // 官方：<3 small、>5 large                      // ⚠️ 大中小的界線是推的
@@ -17756,7 +17757,7 @@ function evSfxLoad(name){
 // 逆位：先播卡片音色，播完再接逆位衝擊音（音色長度：音效包取切片長度；自備檔取解碼後長度）
 let revImpactT = 0;
 // THE FOOL（兩張）用 A Fool's Mod 的 pento 音色；逆位衝擊音換成 janktacular（同 mod 的 card.lua）
-const evTone = base => (base === 'pentrio' || base === 'mutation') ? 'pentrio' : base === 'elf' ? 'snowball' : base;   // WORKSHOP CRAFTING 先借 SNOWBALL 的音色
+const evTone = base => (base === 'pentrio' || base === 'mutation') ? 'pentrio' : base === 'elf' ? (SND.sprites && SND.sprites.card_tone_elf ? 'elf' : 'snowball') : base;   // 官方選卡播 card_tone_elf；音效檔太舊沒有的話才借 SNOWBALL 的音色
 function revToneThenImpact(tone, jank, tier){
   clearTimeout(revImpactT);
   const impact = () => jank ? evSfx('card_reverse_impact_janktacular', .7)
@@ -17780,7 +17781,7 @@ function evToggle(c, rev){
   if (c.grp) for (const o of EV_DECK) if (o !== c && o.grp === c.grp){ pickedMods.delete(o.base); if (o.rev) pickedMods.delete(o.rev); }   // 兩張 Fool 同時只能選一張
   if (rev){ const on = pickedMods.has(c.rev); pickedMods.delete(c.base); pickedMods.delete(c.rev); if (!on) pickedMods.add(c.rev); sfxEv('cardsel', on ? 'card_select' : 'card_select_reverse', 'card_select');
     if (!on) revToneThenImpact('card_tone_' + evTone(c.base) + '_reverse', evTone(c.base) === 'pentrio'); }
-  else { const on = pickedMods.has(c.base) || (c.rev && pickedMods.has(c.rev)); pickedMods.delete(c.base); if (c.rev) pickedMods.delete(c.rev); if (!on) pickedMods.add(c.base); sfxEv('cardsel', 'card_select'); if (!on) evSfx('card_tone_' + evTone(c.base)); }
+  else { const on = pickedMods.has(c.base) || (c.rev && pickedMods.has(c.rev)); pickedMods.delete(c.base); if (c.rev) pickedMods.delete(c.rev); if (!on) pickedMods.add(c.base); sfxEv('cardsel', 'card_select'); if (!on) evSfx('card_tone_' + evTone(c.base), evTone(c.base) === 'elf' ? 1 : .8); }
   refreshQuickPick();
 }
 function refreshQuickPick(){
@@ -20130,14 +20131,29 @@ async function loadSfxBuffer(buf, from){
     return true;
   } catch(e){ notice(from === 'fetch' ? 'NOT A VALID SOUND FILE' : 'NOT A TETR.IO .RSD FILE'); return false; }
 }
+// 先走同網域的 /tio 轉發（直接連 tetr.io 會被 CORS 擋）；no-cache：官方改版會換掉同一個檔名的內容
+async function fetchRSD(){
+  const P = 'sfx/tetrio.opus.rsd', c = /^https?:$/.test(location.protocol) ? ['/tio/' + P, 'https://tetr.io/' + P] : ['https://tetr.io/' + P];
+  for (const u of c){ try { const r = await fetch(u, { mode: 'cors', cache: 'no-cache' }); if (!r.ok) continue; const b = await r.arrayBuffer(); parseRSD(b); return b; } catch(e){} }
+  throw new Error('blocked');
+}
+// 存著的音效檔比這個活動還舊（沒有工坊的音效）→ 背景換成官方現在的版本；一天最多試一次
+const SFX_NEED = ['zenith_elf_toy_next_simple', 'zenith_elf_toy_clear', 'zenith_elf_bag_in', 'zenith_upspeed_d'];
+async function sfxRefreshOld(){
+  if (!SND.sprites || SFX_NEED.every(n => SND.sprites[n])) return false;
+  try { if (Date.now() - (+localStorage.getItem('bp:sfxchk') || 0) < 864e5) return false; } catch(e){}
+  try { const b = await fetchRSD(), had = SND.info; try { localStorage.setItem('bp:sfxchk', Date.now()); } catch(e){}
+    if (!SND.info || SND.info !== had) return false;                 // 下載途中使用者自己清掉或換了檔
+    if (!SFX_NEED.some(n => parseRSD(b).sprites[n])) return false;   // 官方那份也沒有：不用換
+    await useRSD(b); try { await sfxStore('put', b); } catch(e){} renderSfx(); renderTio(); notice('SOUND EFFECTS UPDATED'); return true;
+  } catch(e){ return false; }
+}
 async function fetchSfx(quiet){
   audioCtx();                                              // 手機要在點擊當下建立 AudioContext
   $('sfxState').textContent = 'FETCHING…';
   let buf;
   try {
-    const r = await fetch('https://tetr.io/sfx/tetrio.opus.rsd', { mode: 'cors' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    buf = await r.arrayBuffer();
+    buf = await fetchRSD();
   } catch(e){
     renderSfx();
     if (!quiet) uiDialog({ title: 'FETCH BLOCKED', msg: 'Your browser blocked downloading the sound file directly from tetr.io.\n\n1. Long-press the link below the buttons → Download link\n2. Tap LOAD .RSD FILE and pick tetrio.opus.rsd from Downloads', ok: 'OK', cancel: null });
@@ -20221,7 +20237,7 @@ document.addEventListener('pointermove', e => {            // 滑鼠真的移到
   document.__lastHover = b; const v = menuSnd(b)[0]; sfxEv(v === 'tap' ? 'menutap' : 'menuhover', 'menu' + v);
 }, true);
 // 已存的音效：開頁就讀（解碼要 AudioContext；手機第一次觸控前是 suspended，播放時會 resume）
-(async () => { try { const buf = await sfxStore('get'); if (buf) await useRSD(buf); } catch(e){} renderSfx(); renderTio(); })();
+(async () => { try { const buf = await sfxStore('get'); if (buf) await useRSD(buf); } catch(e){} renderSfx(); renderTio(); sfxRefreshOld(); })();
 addEventListener('pointerdown', () => { if (SND.ac && SND.ac.state === 'suspended') SND.ac.resume(); }, { capture: true });
 
 /* --- 字型：使用者上傳的 TETR.IO 字型，用 FontFace API 註冊，存在本機 --- */
